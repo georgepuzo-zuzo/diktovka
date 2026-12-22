@@ -122,10 +122,12 @@ const SR = 24000;
 const MOCK = new URLSearchParams(location.search).has('mock');
 const DEF = {
   key: '', voice: 'Kore', speed: 0.8, loud: 1, review: false, beep: false, sens: 5,
-  solveModels: 'gemini-flash-latest,gemini-3.5-flash,gemini-2.5-flash',
+  v: 2,
+  solveModels: 'gemini-flash-latest,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-flash-lite-latest,gemini-3.1-flash-lite',
   ttsModels: 'gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts,gemini-2.5-flash-preview-tts,gemini-3.1-flash-tts-preview'
 };
 let S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('dk') || '{}'));
+if ((S.v || 0) < DEF.v) { S.v = DEF.v; S.solveModels = DEF.solveModels; S.ttsModels = DEF.ttsModels; localStorage.setItem('dk', JSON.stringify(S)); }
 const save = () => localStorage.setItem('dk', JSON.stringify(S));
 
 let images = [];      // {b64, url}
@@ -203,11 +205,11 @@ function bindSettings() {
 // ---------- Фото ----------
 async function shrink(file) {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
   c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  const url = c.toDataURL('image/jpeg', 0.88);
+  const url = c.toDataURL('image/jpeg', 0.85);
   return { b64: url.split(',')[1], url };
 }
 function renderThumbs() {
@@ -251,16 +253,19 @@ async function discover() {
 }
 function pickModels(all, kind) {
   if (kind === 'tts') return all.filter(n => /tts/.test(n)).sort().reverse().slice(0, 4);
-  const bad = /tts|image|embed|live|audio|aqa|imagen|veo|robotics|computer-use|learnlm|gemma|vision-exp|-exp/;
+  const bad = /tts|image|embed|live|audio|aqa|imagen|veo|robotics|computer-use|learnlm|gemma|transcribe|-exp|deep-research/;
+  const ver = n => parseFloat((n.match(/(\d+(?:\.\d+)?)/) || [0, 0])[1]);
   const grp = n => /lite/.test(n) ? 1 : /pro/.test(n) ? 2 : 0;
-  return all.filter(n => /^gemini/.test(n) && !bad.test(n)).sort((x, y) => grp(x) - grp(y) || (x < y ? 1 : -1)).slice(0, 4);
+  return all.filter(n => /^gemini/.test(n) && !bad.test(n)).sort((x, y) => grp(x) - grp(y) || ver(y) - ver(x)).slice(0, 8);
 }
 async function withModels(list, fn, kind) {
   const tried = new Set(), errs = []; let any429 = false;
   const attempt = async m => {
     tried.add(m);
-    try { return { v: await fn(m) }; }
-    catch (e) {
+    try {
+      try { return { v: await fn(m) }; }
+      catch (e) { if (e.status === 503 || e.status === 500) { await sleep(4000); return { v: await fn(m) }; } throw e; }
+    } catch (e) {
       if (e.status === 401 || /API key/i.test(e.message)) throw new Error('Ключ Gemini не подходит. Проверь его в настройках.');
       if (e.status === 429) any429 = true;
       errs.push(m + ': ' + String(e.message).replace(/\s+/g, ' ').slice(0, 110)); return null;
