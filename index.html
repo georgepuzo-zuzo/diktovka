@@ -238,18 +238,37 @@ async function callModel(model, body, ms) {
   if (!r.ok) { const er = new Error(data?.error?.message || 'HTTP ' + r.status); er.status = r.status; throw er; }
   return data;
 }
-async function withModels(list, fn) {
-  const models = list.split(',').map(s => s.trim()).filter(Boolean);
-  let last;
-  for (const m of models) {
-    try { return await fn(m); }
+let discovered = null;
+// Если заданные модели не отвечают, спрашиваем у Google, какие модели доступны этому ключу, и пробуем их.
+async function discover() {
+  if (discovered) return discovered;
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': S.key }, signal: AbortSignal.timeout(15000) });
+    const d = await r.json();
+    discovered = (d.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace('models/', ''));
+  } catch { discovered = []; }
+  return discovered;
+}
+function pickModels(all, kind) {
+  if (kind === 'tts') return all.filter(n => /tts/.test(n)).sort().reverse().slice(0, 4);
+  const bad = /tts|image|embed|live|audio|aqa|imagen|veo|robotics|computer-use|learnlm|gemma|vision-exp|-exp/;
+  const grp = n => /lite/.test(n) ? 1 : /pro/.test(n) ? 2 : 0;
+  return all.filter(n => /^gemini/.test(n) && !bad.test(n)).sort((x, y) => grp(x) - grp(y) || (x < y ? 1 : -1)).slice(0, 4);
+}
+async function withModels(list, fn, kind) {
+  const tried = new Set(), errs = []; let any429 = false;
+  const attempt = async m => {
+    tried.add(m);
+    try { return { v: await fn(m) }; }
     catch (e) {
-      last = e;
-      if (e.status === 401 || e.status === 403 || /API key/i.test(e.message)) throw new Error('Ключ Gemini не подходит. Проверь его в настройках.');
+      if (e.status === 401 || /API key/i.test(e.message)) throw new Error('Ключ Gemini не подходит. Проверь его в настройках.');
+      if (e.status === 429) any429 = true;
+      errs.push(m + ': ' + String(e.message).replace(/\s+/g, ' ').slice(0, 110)); return null;
     }
-  }
-  if (last?.status === 429) throw new Error('Закончился дневной лимит Gemini. Попробуй позже или с другим ключом.');
-  throw new Error(last?.message || 'Не получилось');
+  };
+  for (const m of list.split(',').map(x => x.trim()).filter(Boolean)) { const r = await attempt(m); if (r) return r.v; }
+  for (const m of pickModels(await discover(), kind)) { if (tried.has(m)) continue; const r = await attempt(m); if (r) return r.v; }
+  throw new Error((any429 ? 'Возможно, закончился дневной лимит Gemini. ' : '') + 'Ни одна модель не ответила.\n' + errs.join('\n'));
 }
 
 async function solve() {
@@ -266,7 +285,7 @@ async function solve() {
     const txt = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
     if (!txt) throw new Error('Пустой ответ модели');
     return JSON.parse(txt);
-  });
+  }, 'solve');
 }
 
 function b64ToInt16(b64) {
@@ -295,8 +314,8 @@ async function ttsChunk(text) {
         if (!p) throw new Error('В ответе нет звука');
         const rate = +((String(p.inlineData.mimeType).match(/rate=(\d+)/) || [])[1]) || SR;
         return resample(b64ToInt16(p.inlineData.data), rate, SR);
-      });
-    } catch (e) { if (attempt || /Ключ|лимит/.test(e.message)) throw e; }
+      }, 'tts');
+    } catch (e) { if (attempt || /Ключ/.test(e.message)) throw e; }
   }
 }
 function splitText(t, max = 1200) {
@@ -374,7 +393,7 @@ function renderTasks(editable) {
     d.append(ta); c.append(d); box.append(c);
   });
 }
-function status(msg, err) { const s = $('#status'); s.classList.remove('hide'); s.className = 'card' + (err ? ' err' : ''); s.id = 'status'; s.textContent = msg; }
+function status(msg, err) { const s = $('#status'); s.classList.remove('hide'); s.className = 'card' + (err ? ' err' : ''); s.id = 'status'; s.style.whiteSpace = 'pre-wrap'; s.textContent = msg; }
 
 // ---------- Основной сценарий ----------
 let nextTask = 0;
