@@ -12,488 +12,246 @@
 <style>
 :root{--bg:#f3ede1;--ink:#1b1b1b;--mut:#6b655a;--line:#d8cfbd;--card:#fbf8f1;--acc:#c2410c;--acc2:#9a3412}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
-body{padding:max(16px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
-h1{font-size:26px;margin:4px 0 14px;letter-spacing:-.3px}
-h1 small{font-size:13px;font-weight:400;color:var(--mut);margin-left:6px}
-button,select,input,textarea{font:inherit;color:inherit}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+body{padding:max(16px,env(safe-area-inset-top)) 16px calc(130px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+h1{font-size:26px;margin:4px 0 14px}
+button,select,input{font:inherit;color:inherit}
 button{border:2px solid var(--ink);background:var(--card);border-radius:14px;padding:12px 16px;cursor:pointer;font-weight:600}
-button:active{transform:translateY(1px)}
-button.main{background:var(--acc);border-color:var(--acc2);color:#fff;width:100%;padding:16px;font-size:19px}
-button:disabled{opacity:.45}
+button.main{background:var(--acc);border-color:var(--acc2);color:#fff;width:100%;padding:26px;font-size:24px}
+button.link{border:0;background:none;text-decoration:underline;color:var(--mut);font-weight:400;font-size:15px;display:block;margin:6px auto}
 .card{background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
-.row{display:flex;gap:10px;align-items:center}
-.grow{flex:1}
 label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
-input[type=password],input[type=text],select,textarea{width:100%;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:#fff}
-textarea{min-height:140px;font-size:15px}
+input[type=password],input[type=text],select{width:100%;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:#fff}
 input[type=range]{width:100%;accent-color:var(--acc)}
-details summary{cursor:pointer;font-weight:600}
-.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.thumbs div{position:relative}
-.thumbs img{height:84px;border-radius:8px;border:1.5px solid var(--line);display:block}
-.thumbs b{position:absolute;top:-6px;right:-6px;background:var(--ink);color:#fff;border-radius:50%;width:22px;height:22px;text-align:center;line-height:22px;font-size:14px;cursor:pointer}
-#status{font-weight:600}
-#status.err{color:#b91c1c}
+summary{cursor:pointer;font-weight:600}
 .hint{font-size:13px;color:var(--mut)}
-.task{border-left:5px solid var(--line)}
-.task.on{border-left-color:var(--acc);background:#fff}
-.task h3{margin:0 0 4px;font-size:17px}
-.task .fig{font-style:italic;color:var(--mut);font-size:14px}
-.task .ans{font-weight:600;margin-top:6px}
-.ctl{display:grid;grid-template-columns:1fr 1fr 1.4fr 1fr 1fr;gap:8px;margin:12px 0}
-.ctl button{padding:14px 4px;font-size:15px}
-.ctl .play{font-size:22px;background:var(--ink);color:#fff}
-.seg{display:flex;gap:6px;flex-wrap:wrap}
-.seg button{padding:8px 12px;font-size:14px}
-.seg button.on{background:var(--ink);color:#fff}
-.hide{display:none!important}
+#status{font-weight:600;white-space:pre-wrap}
+#status.err{color:#b91c1c}
+#text p{margin:4px 0;padding:4px 8px;border-radius:8px;cursor:pointer}
+#text p.head{font-weight:700;margin-top:18px}
+#text p.on{background:var(--ink);color:#fff}
+#bar{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1.5px solid var(--line);padding:10px 16px max(10px,env(safe-area-inset-bottom))}
+#bar .ctl{display:grid;grid-template-columns:1fr 2fr;gap:10px;max-width:640px;margin:0 auto}
+#bar button{padding:18px 4px;font-size:18px}
+#pp{background:var(--ink);color:#fff}
+#micState{font-size:13px;color:var(--mut);text-align:center;margin:0 0 6px}
 #micdbg{font:12px/1.35 ui-monospace,Menlo,monospace;color:var(--mut);margin:6px 0;min-height:1.3em;white-space:pre-wrap}
-#time{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
+.hide{display:none!important}
 </style>
 </head>
 <body>
-<h1>Диктовка<small>фото задач → голос</small></h1>
+<h1>Диктовка</h1>
+
+<button id="shoot" class="main">📷 Сфоткать задачи</button>
+<button id="gallery" class="link">выбрать из галереи</button>
+<input id="camFile" type="file" accept="image/*" capture="environment" class="hide">
+<input id="libFile" type="file" accept="image/*" multiple class="hide">
+
+<div id="status" class="card hide"></div>
+<button id="retry" class="main hide">Повторить</button>
+<div id="text"></div>
 
 <details class="card" id="settings">
   <summary>Настройки</summary>
-  <label for="key">Ключ Gemini (хранится только на этом телефоне)</label>
-  <input id="key" type="password" autocomplete="off" placeholder="AIza...">
-  <label for="voice">Голос</label>
-  <select id="voice">
-    <option>Kore</option><option>Charon</option><option>Sulafat</option><option>Achird</option><option>Puck</option><option>Aoede</option>
-  </select>
+  <label for="key">Код доступа (тот, что ты придумал в Vercel)</label>
+  <input id="key" type="password" autocomplete="off" placeholder="код">
   <label for="speed">Скорость речи: <b id="speedv"></b></label>
-  <input id="speed" type="range" min="0.5" max="1.2" step="0.05">
-  <label for="loud">Громкость записи</label>
-  <select id="loud"><option value="0">Обычная</option><option value="1">Громко</option><option value="2">Супер громко</option></select>
-  <label class="row" style="margin-top:14px"><input id="review" type="checkbox"> <span style="color:var(--ink);font-size:16px">Сначала показать, как поняты задачи и схемы</span></label>
-  <label class="row" style="margin-top:14px"><input id="beep" type="checkbox"> <span style="color:var(--ink);font-size:16px">Управление писком (слушает микрофон телефона, экран должен быть включён)</span></label>
+  <input id="speed" type="range" min="0.5" max="1.1" step="0.05">
+  <label for="voice">Голос</label>
+  <select id="voice"></select>
   <label for="sens">Чувствительность писка: <b id="sensv"></b></label>
   <input id="sens" type="range" min="1" max="10" step="1">
-  <div class="row" style="margin-top:8px"><button id="micTest">Проверить писк</button></div>
+  <button id="micTest" style="margin-top:8px">Проверить писк</button>
   <div id="micdbg"></div>
-  <p class="hint" style="margin:0">Один писк: пауза или пуск. Два: назад на 10 секунд. Три: следующая задача. Пищи или свисти высоким ровным звуком, около полсекунды. Решение принимается через 0,8 секунды после последнего писка.</p>
-  <details style="margin-top:12px"><summary>Модели (если что-то не работает)</summary>
-    <label for="solveModels">Решение, через запятую</label><input id="solveModels" type="text">
-    <label for="ttsModels">Озвучка, через запятую</label><input id="ttsModels" type="text">
-  </details>
+  <p class="hint">Один писк: пауза или продолжение. Два писка: назад на 10 секунд. Экран должен оставаться включённым.</p>
 </details>
 
-<div class="card" id="pickCard">
-  <div class="row">
-    <button id="pick" class="grow">📷 Добавить фото</button>
-    <button id="clear" class="hide">Очистить</button>
-  </div>
-  <input id="file" type="file" accept="image/*" multiple class="hide">
-  <div class="thumbs" id="thumbs"></div>
-  <div style="margin-top:12px"><button id="go" class="main" disabled>Решить и озвучить</button></div>
-  <p class="hint" style="margin:10px 0 0">Нажми, потом можно сразу блокировать экран: звук начнётся сам. Одно нажатие на AirPods: пауза. Двойное: назад на 10 секунд. Тройное: следующая задача.</p>
+<div id="bar" class="hide">
+  <div id="micState"></div>
+  <div class="ctl"><button id="b10">−10 с</button><button id="pp">▶ Пуск</button></div>
 </div>
-
-<div id="status" class="card hide"></div>
-<button id="retry" class="main hide" style="margin-bottom:12px">Повторить</button>
-<button id="voiceit" class="main hide" style="margin-bottom:12px">Всё верно, озвучить</button>
-
-<div id="player" class="card hide">
-  <div class="seg" id="segs"></div>
-  <div class="ctl">
-    <button id="pTask" title="Прошлая задача">⏮</button>
-    <button id="b10">−10 с</button>
-    <button id="pp" class="play">▶</button>
-    <button id="f10">+10 с</button>
-    <button id="nTask" title="Следующая задача">⏭</button>
-  </div>
-  <input id="bar" type="range" min="0" max="1000" value="0">
-  <div id="time"><span id="tc">0:00</span><span id="td">0:00</span></div>
-  <label>Громкость записи</label>
-  <div class="seg" id="loudBtns"></div>
-  <div id="micState" class="hint" style="margin-top:10px"></div>
-</div>
-
-<div id="tasks"></div>
-
-<audio id="au" playsinline preload="auto"></audio>
 
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
-const SR = 24000;
 const MOCK = new URLSearchParams(location.search).has('mock');
-const DEF = {
-  key: '', voice: 'Kore', speed: 0.8, loud: 1, review: false, beep: false, sens: 5,
-  v: 2,
-  solveModels: 'gemini-flash-latest,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-flash-lite-latest,gemini-3.1-flash-lite',
-  ttsModels: 'gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts,gemini-2.5-flash-preview-tts,gemini-3.1-flash-tts-preview'
-};
-let S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('dk') || '{}'));
-if ((S.v || 0) < DEF.v) { S.v = DEF.v; S.solveModels = DEF.solveModels; S.ttsModels = DEF.ttsModels; localStorage.setItem('dk', JSON.stringify(S)); }
-const save = () => localStorage.setItem('dk', JSON.stringify(S));
+const DEF = { code: '', speed: 0.8, voice: '', sens: 5 };
+let S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('dk3') || '{}'));
+const save = () => localStorage.setItem('dk3', JSON.stringify(S));
+const synth = window.speechSynthesis;
 
-let images = [];      // {b64, url}
-let tasks = [];       // {number, condition, figure, answer, dictation}
-let raw = [];         // Int16Array по задачам
-let segs = [];        // {start, end, i}
-let wavUrl = null;
-let busy = false;
-const au = $('#au');
+const PROMPT = `Ты репетитор по физике и математике для студента первого курса физфака. На фото условия задач, их может быть несколько. Фото может быть снято под углом; рисунки и схемы нарисованы рядом с условием.
 
-// ---------- Промпт: как решать и как диктовать ----------
-const SOLVE_PROMPT = `Ты репетитор по физике и математике для студента первого курса физфака. На фото условия задач, их может быть несколько. Фото может быть снято под углом, с бликами; рисунки и схемы нарисованы рядом с условием.
+Реши каждую задачу по порядку, полностью и аккуратно. Проверь размерности и предельные случаи. Если ответ не сходится с условием задачи, перепроверь, как прочитаны условие и схема.
 
-Для каждой задачи по порядку:
-1. condition: коротко перепиши условие, ничего не теряя из данных.
-2. figure: если есть рисунок или схема, опиши словами, как ты её понял: какие элементы, как соединены, где стоит ключ, куда подключены источник и конденсатор. Если рисунка нет, пустая строка. Если рисунок виден плохо или схему можно прочитать по-разному, так и скажи и объясни, какое допущение сделал.
-3. Реши задачу полностью и аккуратно. Проверь размерности и предельные случаи. Если условие неоднозначно, выбери самое разумное прочтение и оговори его. Если ответ получается странным (например, не сходится с условием типа «k больше единицы»), перепроверь, как прочитана схема.
-4. answer: итоговый ответ короткой формулой обычным текстом, для показа на экране.
-5. dictation: текст решения для диктовки голосом. Его будет читать синтезатор речи, а человек слушает в наушниках, не видя текста. Правила:
+Твой ответ целиком будет прочитан синтезатором речи, человек слушает и записывает. Поэтому отвечай ТОЛЬКО текстом диктовки на русском, без вступлений, без разметки и markdown.
 
-ПРАВИЛА ДИКТОВКИ
-- Только слова. Никакого LaTeX, никаких символов и значков: ни «=», ни «+», ни «√», ни «²», ни греческих букв, ни градусов. Всё словами.
-- Числа пиши словами. Десятичные: «ноль целых пять десятых».
-- Короткие предложения. Каждая формула в отдельном предложении, заканчивается точкой.
-- Структура: «Задача номер N.» Потом одно предложение с сутью условия. Если есть схема: «Схема, как я её понял: ...». Потом «Шаг один.», «Шаг два.» и так далее, каждый шаг: что делаем и результат. В конце «Ответ: ...» и «Конец задачи N.»
-- Дробь всегда так: «Дробь. Числитель: ... Знаменатель: ... Дробь окончена.» Вложенные дроби так же, глубже. Только простые числовые дроби можно сказать «одна вторая», «три четвёртых».
-- Степень: «икс в квадрате», «икс в кубе»; другие: «икс в степени n, конец степени». Если в показателе целое выражение, обязательно «конец степени».
-- Корень: «Корень. Подкоренное выражение: ... Корень окончен.» Квадратный корень из простого числа или одной буквы можно: «корень из двух».
-- Скобки: «открывается скобка», «закрывается скобка». Модуль: «модуль, ... , конец модуля».
-- Знаки: «плюс», «минус», «умножить на», «равно», «приблизительно равно», «больше», «меньше».
-- Индексы: «и с индексом один», «бэ с индексом ноль» (можно «бэ нулевое»), «эр один».
-- Названия латинских букв по-русски: A а, B бэ, C цэ, D дэ, E э, F эф, G жэ, H аш, I и, J йот, K ка, L эль, M эм, N эн, P пэ, Q ку, R эр, S эс, T тэ, U у, V вэ, W дубль вэ, X икс, Y игрек, Z зэт. Греческие: альфа, бета, гамма, дельта, эпсилон, тэта, лямбда, мю, ню, пи, ро, сигма, тау, фи, хи, пси, омега. Если в одной задаче есть и заглавная, и строчная одна и та же буква, добавляй «большая» или «малая».
-- ЭДС называй «электродвижущая сила», потом можно «эпсилон». Мю нуль называй «мю нулевое».
-- Единицы измерения полностью: «вольт», «килограмм на метр в кубе».
-- Производные, интегралы, векторы тоже словами: «производная от эф по икс», «интеграл от а до бэ от ... по икс, конец интеграла», «вектор бэ».
-- Не пропускай шаги. Студент должен понять ход решения, а не только ответ.
-
-Верни JSON строго по схеме. Если на фото не видно задач, верни пустой список tasks и объясни в warnings.`;
-
-const SCHEMA = {
-  type: 'OBJECT',
-  properties: {
-    warnings: { type: 'ARRAY', items: { type: 'STRING' } },
-    tasks: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
-      number: { type: 'INTEGER' }, condition: { type: 'STRING' }, figure: { type: 'STRING' },
-      answer: { type: 'STRING' }, dictation: { type: 'STRING' }
-    }, required: ['number', 'condition', 'figure', 'answer', 'dictation'] } }
-  },
-  required: ['tasks', 'warnings']
-};
+ПРАВИЛА
+- Только слова. Никакого LaTeX, символов и значков: ни «=», ни «+», ни «√», ни «²», ни греческих букв. Всё словами. Числа тоже словами.
+- Короткие предложения. Каждое предложение с новой строки.
+- Каждая задача: строка «Задача номер N.», одно предложение с сутью условия. Если есть схема: «Схема, как я её понял: ...». Затем «Шаг один.», «Шаг два.» и так далее. В конце «Ответ: ...» и строка «Конец задачи N.»
+- Дробь всегда так: «Дробь. Числитель: ... Знаменатель: ... Дробь окончена.» Простые числовые дроби можно: «одна вторая».
+- Степени: «в квадрате», «в кубе», «в степени эн, конец степени».
+- Корень: «Корень. Подкоренное выражение: ... Корень окончен.»
+- Скобки: «открывается скобка», «закрывается скобка».
+- Индексы: «и с индексом один», «бэ нулевое».
+- Латинские буквы по-русски: а, бэ, цэ, дэ, э, эф, жэ, аш, и, йот, ка, эль, эм, эн, пэ, ку, эр, эс, тэ, у, вэ, икс, игрек, зэт. Греческие: альфа, бета, гамма, дельта, эпсилон, мю, пи, ро, тау, фи, хи, омега.
+- Не пропускай шаги.`;
 
 // ---------- Настройки ----------
+function fillVoices() {
+  const list = synth ? synth.getVoices().filter(v => v.lang.replace('_', '-').startsWith('ru')) : [];
+  const sel = $('#voice'); sel.innerHTML = '';
+  list.forEach(v => { const o = document.createElement('option'); o.value = v.voiceURI; o.textContent = v.name; sel.append(o); });
+  const best = bestVoice(); if (best) sel.value = best.voiceURI;
+}
+function bestVoice() {
+  if (!synth) return null;
+  const ru = synth.getVoices().filter(v => v.lang.replace('_', '-').startsWith('ru'));
+  return ru.find(v => v.voiceURI === S.voice)
+    || ru.find(v => /milena|милена/i.test(v.name) && /enhanced|premium|улучш/i.test(v.name + v.voiceURI))
+    || ru.find(v => /milena|милена/i.test(v.name)) || ru[0] || null;
+}
 function loadSettings() {
-  $('#key').value = S.key; $('#voice').value = S.voice;
+  $('#key').value = S.code;
   $('#speed').value = S.speed; $('#speedv').textContent = S.speed + '×';
-  $('#loud').value = S.loud; $('#review').checked = S.review;
-  $('#beep').checked = S.beep; $('#sens').value = S.sens; $('#sensv').textContent = S.sens;
-  $('#solveModels').value = S.solveModels; $('#ttsModels').value = S.ttsModels;
-  if (!S.key && !MOCK) $('#settings').open = true;
+  $('#sens').value = S.sens; $('#sensv').textContent = S.sens;
+  if (!S.code && !MOCK) $('#settings').open = true;
+  fillVoices(); if (synth) synth.onvoiceschanged = fillVoices;
+  $('#key').oninput = () => { S.code = $('#key').value.trim(); save(); };
+  $('#voice').onchange = () => { S.voice = $('#voice').value; save(); };
+  $('#speed').oninput = () => { S.speed = +$('#speed').value; $('#speedv').textContent = S.speed + '×'; save(); };
+  $('#sens').oninput = () => { S.sens = +$('#sens').value; $('#sensv').textContent = S.sens; save(); };
 }
-function bindSettings() {
-  const on = (id, fn, ev = 'input') => $(id).addEventListener(ev, () => { fn(); save(); refreshGo(); });
-  on('#key', () => S.key = $('#key').value.trim());
-  on('#voice', () => S.voice = $('#voice').value);
-  on('#speed', () => { S.speed = +$('#speed').value; $('#speedv').textContent = S.speed + '×'; au.playbackRate = S.speed; });
-  on('#loud', () => { S.loud = +$('#loud').value; if (raw.length) rebuild(true); }, 'change');
-  on('#review', () => S.review = $('#review').checked, 'change');
-  on('#beep', () => { S.beep = $('#beep').checked; syncMic(); }, 'change');
-  on('#sens', () => { S.sens = +$('#sens').value; $('#sensv').textContent = S.sens; });
-  $('#micTest').onclick = () => { testing = !testing; $('#micTest').textContent = testing ? 'Остановить проверку' : 'Проверить писк'; $('#micdbg').textContent = testing ? 'Включаю микрофон…' : ''; syncMic(); };
-  on('#solveModels', () => S.solveModels = $('#solveModels').value || DEF.solveModels);
-  on('#ttsModels', () => S.ttsModels = $('#ttsModels').value || DEF.ttsModels);
-}
+function status(msg, err) { const s = $('#status'); s.className = 'card' + (err ? ' err' : ''); s.textContent = msg; }
 
-// ---------- Фото ----------
+// ---------- Фото и решение ----------
 async function shrink(file) {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
   const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
   c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  const url = c.toDataURL('image/jpeg', 0.85);
-  return { b64: url.split(',')[1], url };
+  return c.toDataURL('image/jpeg', 0.85);
 }
-function renderThumbs() {
-  const t = $('#thumbs'); t.innerHTML = '';
-  images.forEach((im, i) => {
-    const d = document.createElement('div');
-    const img = document.createElement('img'); img.src = im.url;
-    const x = document.createElement('b'); x.textContent = '×';
-    x.onclick = () => { images.splice(i, 1); renderThumbs(); refreshGo(); };
-    d.append(img, x); t.append(d);
-  });
-  $('#clear').classList.toggle('hide', !images.length);
-}
-function refreshGo() { $('#go').disabled = busy || !images.length || (!S.key && !MOCK); }
+const API = 'https://diktovka-api.vercel.app/api/solve';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const READ_PROMPT = `На фото условия задач по физике или математике. Перепиши все задачи по порядку, без решения. Формат строго такой:
+=== 1 ===
+Условие: ...
+Схема: ... (только если у задачи есть рисунок: какие элементы и как именно соединены, что последовательно, что параллельно, где ключ, источник, выход)
+=== 2 ===
+...
+Ничего кроме этого не пиши.`;
 
-// ---------- Сеть ----------
-const API = 'https://generativelanguage.googleapis.com/v1beta/models/';
-async function callModel(model, body, ms) {
-  let r;
-  try {
-    r = await fetch(`${API}${model}:generateContent`, {
-      method: 'POST', signal: AbortSignal.timeout(ms),
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': S.key },
-      body: JSON.stringify(body)
+// У бесплатной модели Z.ai есть ограничение на частоту, поэтому при отказе ждём и повторяем.
+async function ask(messages, maxTokens, think, label) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const r = await fetch(API, {
+      method: 'POST', signal: AbortSignal.timeout(300000),
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code: S.code, messages, max_tokens: maxTokens, think })
     });
-  } catch (e) { const er = new Error(e.name === 'TimeoutError' ? 'Модель не ответила вовремя' : 'Нет связи с Gemini'); er.status = 0; throw er; }
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) { const er = new Error(data?.error?.message || 'HTTP ' + r.status); er.status = r.status; throw er; }
-  return data;
-}
-let discovered = null;
-// Если заданные модели не отвечают, спрашиваем у Google, какие модели доступны этому ключу, и пробуем их.
-async function discover() {
-  if (discovered) return discovered;
-  try {
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': S.key }, signal: AbortSignal.timeout(15000) });
-    const d = await r.json();
-    discovered = (d.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace('models/', ''));
-  } catch { discovered = []; }
-  return discovered;
-}
-function pickModels(all, kind) {
-  if (kind === 'tts') return all.filter(n => /tts/.test(n)).sort().reverse().slice(0, 4);
-  const bad = /tts|image|embed|live|audio|aqa|imagen|veo|robotics|computer-use|learnlm|gemma|transcribe|-exp|deep-research/;
-  const ver = n => parseFloat((n.match(/(\d+(?:\.\d+)?)/) || [0, 0])[1]);
-  const grp = n => /lite/.test(n) ? 1 : /pro/.test(n) ? 2 : 0;
-  return all.filter(n => /^gemini/.test(n) && !bad.test(n)).sort((x, y) => grp(x) - grp(y) || ver(y) - ver(x)).slice(0, 8);
-}
-async function withModels(list, fn, kind) {
-  const tried = new Set(), errs = []; let any429 = false;
-  const attempt = async m => {
-    tried.add(m);
-    try {
-      try { return { v: await fn(m) }; }
-      catch (e) { if (e.status === 503 || e.status === 500) { await sleep(4000); return { v: await fn(m) }; } throw e; }
-    } catch (e) {
-      if (e.status === 401 || /API key/i.test(e.message)) throw new Error('Ключ Gemini не подходит. Проверь его в настройках.');
-      if (e.status === 429) any429 = true;
-      errs.push(m + ': ' + String(e.message).replace(/\s+/g, ' ').slice(0, 110)); return null;
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 429) {
+      for (let t = 15 * (attempt + 1); t > 0; t--) { status(`${label}\nZ.ai занят, повтор через ${t} с`); await sleep(1000); }
+      continue;
     }
-  };
-  for (const m of list.split(',').map(x => x.trim()).filter(Boolean)) { const r = await attempt(m); if (r) return r.v; }
-  for (const m of pickModels(await discover(), kind)) { if (tried.has(m)) continue; const r = await attempt(m); if (r) return r.v; }
-  throw new Error((any429 ? 'Возможно, закончился дневной лимит Gemini. ' : '') + 'Ни одна модель не ответила.\n' + errs.join('\n'));
-}
-
-async function solve() {
-  if (MOCK) { await sleep(600); return MOCK_TASKS; }
-  const parts = images.map(im => ({ inlineData: { mimeType: 'image/jpeg', data: im.b64 } }));
-  parts.push({ text: 'Вот фото с задачами. Реши и подготовь диктовку.' });
-  const body = {
-    systemInstruction: { parts: [{ text: SOLVE_PROMPT }] },
-    contents: [{ role: 'user', parts }],
-    generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.3 }
-  };
-  return withModels(S.solveModels, async m => {
-    const d = await callModel(m, body, 150000);
-    const txt = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
-    if (!txt) throw new Error('Пустой ответ модели');
-    return JSON.parse(txt);
-  }, 'solve');
-}
-
-function b64ToInt16(b64) {
-  const bin = atob(b64); let n = bin.length;
-  const u = new Uint8Array(n); for (let i = 0; i < n; i++) u[i] = bin.charCodeAt(i);
-  let off = 0;
-  if (n > 44 && bin.startsWith('RIFF')) off = 44;
-  const len = (n - off) & ~1;
-  return new Int16Array(u.buffer.slice(off, off + len));
-}
-function resample(a, from, to) {
-  if (from === to) return a;
-  const n = Math.round(a.length * to / from), o = new Int16Array(n);
-  for (let i = 0; i < n; i++) { const p = i * from / to, j = Math.floor(p), f = p - j; o[i] = (a[j] || 0) * (1 - f) + (a[j + 1] || a[j] || 0) * f; }
-  return o;
-}
-async function ttsChunk(text) {
-  if (MOCK) return mockPcm(text);
-  const body = { contents: [{ role: 'user', parts: [{ text }] }],
-    generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: S.voice } } } } };
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      return await withModels(S.ttsModels, async m => {
-        const d = await callModel(m, body, 120000);
-        const p = (d.candidates?.[0]?.content?.parts || []).find(x => x.inlineData?.data);
-        if (!p) throw new Error('В ответе нет звука');
-        const rate = +((String(p.inlineData.mimeType).match(/rate=(\d+)/) || [])[1]) || SR;
-        return resample(b64ToInt16(p.inlineData.data), rate, SR);
-      }, 'tts');
-    } catch (e) { if (attempt || /Ключ/.test(e.message)) throw e; }
+    if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
+    const text = (d.text || '').replace(/<think>[\s\S]*?(<\/think>|$)/g, '').replace(/<\|(begin|end)_of_box\|>/g, '').trim();
+    return { text, cut: d.cut };
   }
+  throw new Error('Z.ai перегружен. Нажми «Повторить» через минуту.');
 }
-function splitText(t, max = 1200) {
-  const sents = t.replace(/\s+/g, ' ').match(/[^.!?]+[.!?]*\s*/g) || [t];
-  const out = []; let cur = '';
-  for (const s of sents) { if (cur && (cur + s).length > max) { out.push(cur.trim()); cur = ''; } cur += s; }
-  if (cur.trim()) out.push(cur.trim());
+const withImages = (text, images) => [{ type: 'text', text }, ...images.slice(0, 3).map(url => ({ type: 'image_url', image_url: { url } }))];
+async function readTasks(images) {
+  const { text } = await ask([{ role: 'user', content: withImages(READ_PROMPT, images) }], 4000, false, 'Читаю фото…');
+  const list = text.split(/===\s*(\d+)\s*===/).slice(1);
+  const out = [];
+  for (let i = 0; i < list.length; i += 2) if (list[i + 1].trim()) out.push({ n: list[i], body: list[i + 1].trim() });
+  if (!out.length) throw new Error('Не получилось прочитать задачи на фото. Сфоткай ровнее и ближе.');
   return out;
 }
-function silence(sec) { return new Int16Array(Math.round(SR * sec)); }
-function concat(list) {
-  const n = list.reduce((s, a) => s + a.length, 0), o = new Int16Array(n); let p = 0;
-  for (const a of list) { o.set(a, p); p += a.length; } return o;
-}
-async function ttsTask(text) {
-  const parts = [];
-  for (const c of splitText(text)) { parts.push(await ttsChunk(c)); parts.push(silence(0.5)); }
-  return concat(parts);
-}
-
-// ---------- Громкость и сборка файла ----------
-function loudify(a, level) {
-  const target = [0.16, 0.26, 0.38][level];
-  let sum = 0, cnt = 0;
-  for (let i = 0; i < a.length; i += 4) { const v = Math.abs(a[i]) / 32768; if (v > 0.01) { sum += v * v; cnt++; } }
-  const rms = cnt ? Math.sqrt(sum / cnt) : 0.1;
-  const g = Math.min(12, target / Math.max(rms, 0.005));
-  const out = new Float32Array(a.length); let peak = 0;
-  for (let i = 0; i < a.length; i++) { const y = Math.tanh(a[i] / 32768 * g); out[i] = y; const p = Math.abs(y); if (p > peak) peak = p; }
-  const k = peak ? 0.98 / peak * 32767 : 0;
-  const res = new Int16Array(a.length);
-  for (let i = 0; i < a.length; i++) res[i] = out[i] * k;
-  return res;
-}
-function wavBlob(pcm, rate) {
-  const h = new DataView(new ArrayBuffer(44)), w = (o, s) => [...s].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
-  w(0, 'RIFF'); h.setUint32(4, 36 + pcm.length * 2, true); w(8, 'WAVEfmt '); h.setUint32(16, 16, true);
-  h.setUint16(20, 1, true); h.setUint16(22, 1, true); h.setUint32(24, rate, true); h.setUint32(28, rate * 2, true);
-  h.setUint16(32, 2, true); h.setUint16(34, 16, true); w(36, 'data'); h.setUint32(40, pcm.length * 2, true);
-  return new Blob([h, pcm], { type: 'audio/wav' });
-}
-function rebuild(keepPos) {
-  const pos = keepPos ? au.currentTime : 0, wasPlaying = !au.paused;
-  const list = []; segs = []; let t = 0;
-  raw.forEach((a, i) => {
-    if (!a) return;
-    segs.push({ start: t / SR, i });
-    list.push(a); t += a.length;
-    if (i < raw.length - 1) { const g = silence(3); list.push(g); t += g.length; }
-  });
-  const pcm = loudify(concat(list), S.loud);
-  if (wavUrl) URL.revokeObjectURL(wavUrl);
-  wavUrl = URL.createObjectURL(wavBlob(pcm, SR));
-  au.loop = false; au.src = wavUrl; au.playbackRate = S.speed; au.preservesPitch = true; au.webkitPreservesPitch = true;
-  au.addEventListener('loadedmetadata', () => {
-    segs.forEach((s, k) => s.end = (segs[k + 1] ? segs[k + 1].start : au.duration));
-    au.currentTime = Math.min(pos, au.duration || 0); au.playbackRate = S.speed;
-    if (!keepPos || wasPlaying) au.play().catch(() => { $('#pp').textContent = '▶'; });
-    renderSegs(); tick();
-  }, { once: true });
+async function solveTask(task, images, label) {
+  const ask1 = `Реши только задачу номер ${task.n}. Вот как она прочитана с фото:\n${task.body}`;
+  // фото прикладываем только к задачам со схемой
+  const content = /схема:/i.test(task.body) ? withImages(ask1 + '\nСверь схему с фото.', images) : ask1;
+  const messages = [{ role: 'system', content: PROMPT }, { role: 'user', content }];
+  let r = await ask(messages, 12000, true, label);
+  if (!r.text || r.cut) r = await ask(messages, 8000, false, label); // размышления съели весь объём
+  if (!r.text) throw new Error('Пустой ответ по задаче ' + task.n);
+  return r.text;
 }
 
-// ---------- Задачи на экране ----------
-function renderTasks(editable) {
-  const box = $('#tasks'); box.innerHTML = '';
-  tasks.forEach((t, i) => {
-    const c = document.createElement('div'); c.className = 'card task'; c.id = 'task' + i;
-    const h = document.createElement('h3'); h.textContent = 'Задача ' + t.number; c.append(h);
-    const p = document.createElement('div'); p.textContent = t.condition; c.append(p);
-    if (t.figure) { const f = document.createElement('div'); f.className = 'fig'; f.textContent = 'Схема: ' + t.figure; c.append(f); }
-    const a = document.createElement('div'); a.className = 'ans'; a.textContent = 'Ответ: ' + t.answer; c.append(a);
-    const d = document.createElement('details'); d.open = !!editable; d.style.marginTop = '8px';
-    const s = document.createElement('summary'); s.textContent = 'Текст диктовки'; d.append(s);
-    const ta = document.createElement('textarea'); ta.value = t.dictation; ta.oninput = () => t.dictation = ta.value;
-    d.append(ta); c.append(d); box.append(c);
-  });
-}
-function status(msg, err) { const s = $('#status'); s.classList.remove('hide'); s.className = 'card' + (err ? ' err' : ''); s.id = 'status'; s.style.whiteSpace = 'pre-wrap'; s.textContent = msg; }
-
-// ---------- Основной сценарий ----------
-let nextTask = 0;
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-function keepAlive() {
-  // Тихий зацикленный звук держит страницу живой при заблокированном экране, пока идёт решение.
-  const n = 8000, pcm = new Int16Array(n); for (let i = 0; i < n; i++) pcm[i] = i % 2 ? 1 : -1;
-  au.src = URL.createObjectURL(wavBlob(pcm, 8000)); au.loop = true;
-  au.play().catch(() => {});
-  setMeta('Решаю задачи…');
-  try { navigator.wakeLock?.request('screen').catch(() => {}); } catch {}
-}
-async function run() {
-  if (busy) return; busy = true; refreshGo();
-  $('#retry').classList.add('hide'); $('#player').classList.add('hide'); $('#tasks').innerHTML = '';
-  keepAlive(); syncMic();
-  try {
-    status('Читаю фото и решаю. Обычно 30–90 секунд.');
-    const r = await solve();
-    tasks = (r.tasks || []).slice().sort((a, b) => a.number - b.number);
-    if (!tasks.length) throw new Error('Задач на фото не нашлось. ' + (r.warnings || []).join(' '));
-    raw = new Array(tasks.length).fill(null); nextTask = 0;
-    renderTasks(S.review);
-    if (S.review) {
-      status('Проверь, как поняты задачи и схемы. Можно поправить текст диктовки.');
-      au.pause(); $('#voiceit').classList.remove('hide'); busy = false; return;
+// ---------- Озвучка ----------
+let parts = [], idx = 0, playing = false, gen = 0, startedAt = 0, timer = null, watchdog = null;
+function splitText(t) {
+  const out = [];
+  for (const line of t.replace(/[*#`$_]/g, '').split(/\n+/)) {
+    for (let s of line.match(/[^.!?]+[.!?]*/g) || []) {
+      s = s.trim(); if (!s) continue;
+      // длинные предложения iPhone обрывает, режем по запятым
+      while (s.length > 160) { let k = s.lastIndexOf(',', 160); if (k < 40) k = s.lastIndexOf(' ', 160); if (k < 1) break; out.push(s.slice(0, k + 1)); s = s.slice(k + 1).trim(); }
+      out.push(s);
     }
-    await voice();
-  } catch (e) { fail(e); }
-}
-async function voice() {
-  busy = true; $('#voiceit').classList.add('hide'); $('#retry').classList.add('hide');
-  try {
-    for (; nextTask < tasks.length; nextTask++) {
-      status(`Озвучиваю задачу ${nextTask + 1} из ${tasks.length}…`);
-      raw[nextTask] = await ttsTask(tasks[nextTask].dictation);
-    }
-    $('#status').classList.add('hide'); busy = false; refreshGo();
-    $('#player').classList.remove('hide'); rebuild(false);
-  } catch (e) { fail(e, true); }
-}
-function fail(e, canResume) {
-  busy = false; refreshGo(); au.pause();
-  status('Ошибка: ' + e.message, true);
-  const b = $('#retry'); b.classList.remove('hide'); b.textContent = canResume ? 'Продолжить озвучку' : 'Повторить';
-  b.onclick = () => { if (canResume) { keepAlive(); voice(); } else run(); };
-}
-
-// ---------- Плеер ----------
-const fmt = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-function curSeg() { const t = au.currentTime; let k = 0; segs.forEach((s, j) => { if (t >= s.start - 0.05) k = j; }); return k; }
-function renderSegs() {
-  const b = $('#segs'); b.innerHTML = '';
-  segs.forEach((s, k) => { const x = document.createElement('button'); x.textContent = 'Задача ' + tasks[s.i].number; x.onclick = () => goSeg(k); b.append(x); });
-  const lb = $('#loudBtns'); lb.innerHTML = '';
-  ['Обычная', 'Громко', 'Супер'].forEach((n, v) => { const x = document.createElement('button'); x.textContent = n; x.className = S.loud === v ? 'on' : ''; x.onclick = () => { S.loud = v; $('#loud').value = v; save(); rebuild(true); }; lb.append(x); });
-}
-function goSeg(k) { k = Math.max(0, Math.min(segs.length - 1, k)); au.currentTime = segs[k].start; au.play().catch(() => {}); }
-function back(s = 10) { au.currentTime = Math.max(0, au.currentTime - s); }
-function fwd(s = 10) { au.currentTime = Math.min(au.duration || 0, au.currentTime + s); }
-let lastSeg = -1;
-function tick() {
-  if (au.loop || !segs.length) return;
-  $('#bar').value = au.duration ? au.currentTime / au.duration * 1000 : 0;
-  $('#tc').textContent = fmt(au.currentTime); $('#td').textContent = fmt(au.duration);
-  $('#pp').textContent = au.paused ? '▶' : '⏸';
-  const k = curSeg();
-  if (k !== lastSeg) {
-    lastSeg = k;
-    [...$('#segs').children].forEach((b, j) => b.classList.toggle('on', j === k));
-    document.querySelectorAll('.task').forEach((c, j) => c.classList.toggle('on', segs[k] && j === segs[k].i));
-    setMeta('Задача ' + tasks[segs[k].i].number);
   }
-  try { if (isFinite(au.duration)) navigator.mediaSession.setPositionState({ duration: au.duration, playbackRate: au.playbackRate, position: Math.min(au.currentTime, au.duration) }); } catch {}
+  return out;
 }
-function setMeta(title) {
-  if (!('mediaSession' in navigator)) return;
-  navigator.mediaSession.metadata = new MediaMetadata({ title, artist: 'Диктовка', artwork: [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }] });
+let more = false, waiting = false; // ещё решаются задачи; голос дошёл до конца и ждёт
+function append(text) {
+  const box = $('#text'), from = parts.length;
+  parts.push(...splitText(text).map((t, j) => {
+    const i = from + j;
+    const p = document.createElement('p'); p.textContent = t;
+    if (/^задача номер/i.test(t)) p.className = 'head';
+    p.onclick = () => { playing = true; speak(i); };
+    box.append(p); return { t, p, dur: 0 };
+  }));
+  $('#bar').classList.remove('hide');
+  if (waiting && playing) speak(from); else if (!from) { playing = true; speak(0); }
+  waiting = false;
 }
-function setupMediaKeys() {
-  if (!('mediaSession' in navigator)) return;
-  const h = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch {} };
-  h('play', () => au.play());
-  h('pause', () => au.pause());
-  h('seekbackward', () => back(10));
-  h('seekforward', () => fwd(10));
-  h('nexttrack', () => back(10));                 // двойное нажатие на AirPods: назад на 10 секунд
-  h('previoustrack', () => goSeg(curSeg() + 1));  // тройное нажатие: следующая задача
-  h('seekto', d => { if (d.seekTime != null) au.currentTime = d.seekTime; });
+const estimate = i => parts[i].dur || (0.3 + parts[i].t.length / (13 * S.speed));
+function mark() {
+  parts.forEach((x, j) => x.p.classList.toggle('on', j === idx));
+  parts[idx]?.p.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  $('#pp').textContent = playing ? '⏸ Пауза' : '▶ Пуск';
+}
+function stopSpeech() { waiting = false; gen++; clearTimeout(timer); clearTimeout(watchdog); synth.cancel(); }
+function speak(i) {
+  stopSpeech(); idx = Math.max(0, Math.min(parts.length - 1, i));
+  const my = gen, u = new SpeechSynthesisUtterance(parts[idx].t), v = bestVoice();
+  if (v) u.voice = v; u.lang = 'ru-RU'; u.rate = S.speed; u.volume = 1;
+  let started = false;
+  u.onstart = () => { started = true; startedAt = Date.now(); };
+  u.onend = () => {
+    if (my !== gen || !playing) return;
+    if (started) parts[idx].dur = (Date.now() - startedAt) / 1000;
+    if (idx + 1 >= parts.length) {
+      if (more) { waiting = true; return; }
+      playing = false; idx = 0; mark(); return;
+    }
+    const pause = /^(задача|шаг|ответ)/i.test(parts[idx + 1].t) ? 1400 : 600;
+    timer = setTimeout(() => { if (my === gen && playing) speak(idx + 1); }, pause);
+  };
+  startedAt = Date.now(); window.__u = u; // ссылка, чтобы Safari не потерял событие onend
+  synth.speak(u); mark();
+  // если iPhone не дал начать речь без нажатия, возвращаем кнопку «Пуск»
+  watchdog = setTimeout(() => { if (my === gen && !started && !synth.speaking) { playing = false; mark(); } }, 3000);
+}
+function pause() { playing = false; stopSpeech(); mark(); }
+function resume() { if (!parts.length) return; playing = true; speak(idx); }
+function toggle() { playing ? pause() : resume(); }
+function back(sec = 10) {
+  if (!parts.length) return;
+  let got = playing ? Math.min((Date.now() - startedAt) / 1000, estimate(idx)) : 0, i = idx;
+  while (got < sec && i > 0) { i--; got += estimate(i); }
+  if (playing) speak(i); else { idx = i; mark(); }
 }
 
 // ---------- Управление писком ----------
 let mic = null, testing = false, lastDbg = 0, lastAct = '';
-// Ищет в звуке короткий ровный тон 1,8–4,5 кГц: один выраженный пик, сильно выше фона и соседних частот, держится около 0,13 с.
+// Ищет короткий ровный тон 1,8–4,5 кГц: один выраженный пик, сильно выше фона и соседних частот.
 function startDetector(an, rate, cb) {
   const buf = new Float32Array(an.frequencyBinCount), hz = rate / an.fftSize, B = f => Math.round(f / hz);
   let run = 0, off = 0, on = false, lastPk = -1, beeps = 0, tm = null;
@@ -516,7 +274,7 @@ function startDetector(an, rate, cb) {
       tm = setTimeout(() => { cb({ type: 'act', n: beeps }); beeps = 0; }, 800);
     }
     if (on && off >= 3) on = false;
-    cb({ type: 'dbg', hz: Math.round(pk * hz), pdb, bg, tonal, run });
+    cb({ type: 'dbg', hz: Math.round(pk * hz), pdb, bg, tonal });
   }, 25);
   return () => { clearInterval(iv); clearTimeout(tm); };
 }
@@ -526,69 +284,105 @@ function onBeep(ev) {
     $('#micdbg').textContent = `пик ${ev.hz} Гц, ${ev.pdb.toFixed(0)} дБ, фон ${ev.bg.toFixed(0)} дБ, писк: ${ev.tonal ? 'ДА' : 'нет'}\n${lastAct}`;
     return;
   }
-  const txt = ev.n === 1 ? 'один писк: пауза или пуск' : ev.n === 2 ? 'два писка: назад на 10 с' : 'три писка: следующая задача';
+  const txt = ev.n === 1 ? 'один писк: пауза или пуск' : 'два писка: назад на 10 с';
   lastAct = 'последнее: ' + txt; $('#micState').textContent = '🎤 ' + txt;
-  if (testing || !segs.length || au.loop) return;
-  if (ev.n === 1) { au.paused ? au.play() : au.pause(); } else if (ev.n === 2) back(10); else goSeg(curSeg() + 1);
+  if (testing) return;
+  ev.n === 1 ? toggle() : back(10);
 }
-async function micOn() {
-  if (mic) return;
+let micStarting = null;
+function micOn() {
+  if (mic) return Promise.resolve();
+  return micStarting ||= (async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      const ctx = new (window.AudioContext || window.webkitAudioContext)(); await ctx.resume().catch(() => {});
+      const an = ctx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0;
+      ctx.createMediaStreamSource(stream).connect(an);
+      mic = { stream, ctx, stop: startDetector(an, ctx.sampleRate, onBeep) };
+      $('#micState').textContent = '🎤 слушаю писк';
+    } catch (e) { $('#micdbg').textContent = $('#micState').textContent = 'Нет доступа к микрофону: ' + e.message; }
+    micStarting = null;
+  })();
+}
+function micOff() { if (!mic) return; mic.stop(); mic.stream.getTracks().forEach(t => t.stop()); mic.ctx.close(); mic = null; $('#micState').textContent = ''; }
+// Камера и сворачивание приложения могут отключить микрофон, тогда включаем заново.
+async function micRefresh() {
+  if (mic && (mic.ctx.state !== 'running' || mic.stream.getAudioTracks().some(t => t.readyState === 'ended' || t.muted))) micOff();
+  await micOn();
+}
+const keepScreen = () => { try { navigator.wakeLock?.request('screen').catch(() => {}); } catch {} };
+
+// ---------- Основной сценарий ----------
+let images = [], busy = false, tasks = null, done = 0;
+async function run() {
+  if (busy || !images.length) return; busy = true;
+  $('#retry').classList.add('hide'); $('#shoot').disabled = $('#gallery').disabled = true;
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    const ctx = new (window.AudioContext || window.webkitAudioContext)(); await ctx.resume();
-    const an = ctx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0;
-    ctx.createMediaStreamSource(stream).connect(an);
-    mic = { stream, ctx, stop: startDetector(an, ctx.sampleRate, onBeep) };
-    $('#micState').textContent = '🎤 слушаю писк';
-  } catch (e) { $('#micdbg').textContent = 'Нет доступа к микрофону: ' + e.message; $('#micState').textContent = ''; }
+    if (MOCK) append(MOCK_TEXT);
+    else {
+      status('Читаю фото… Не блокируй экран.');
+      tasks ||= await readTasks(images);
+      more = true;
+      for (; done < tasks.length; done++) {
+        const label = `Решаю задачу ${done + 1} из ${tasks.length}…`;
+        status(label);
+        const text = await solveTask(tasks[done], images, label);
+        more = done + 1 < tasks.length;
+        append(text);
+      }
+    }
+    $('#status').classList.add('hide');
+  } catch (e) {
+    more = false; waiting = false; status('Ошибка: ' + e.message, true); $('#retry').classList.remove('hide');
+  }
+  busy = false; $('#shoot').disabled = $('#gallery').disabled = false;
 }
-function micOff() {
-  if (!mic) return; mic.stop(); mic.stream.getTracks().forEach(t => t.stop()); mic.ctx.close(); mic = null; $('#micState').textContent = '';
+function arm() { // вызывается по нажатию: iPhone разрешает звук и микрофон только так
+  if (synth) { synth.cancel(); synth.speak(new SpeechSynthesisUtterance(' ')); }
+  keepScreen(); micOn();
 }
-function syncMic() { return (S.beep || testing) ? micOn() : micOff(); }
+async function picked(e) {
+  const files = [...e.target.files]; e.target.value = '';
+  if (!files.length) return;
+  if (!S.code && !MOCK) { $('#settings').open = true; status('Сначала впиши код доступа в настройках.', true); return; }
+  if (busy) return;
+  playing = false; stopSpeech();
+  try { images = await Promise.all(files.map(shrink)); } catch { status('Не получилось открыть фото', true); return; }
+  parts = []; idx = 0; tasks = null; done = 0; $('#text').innerHTML = ''; $('#bar').classList.add('hide');
+  keepScreen(); micRefresh(); run();
+}
+$('#shoot').onclick = () => { arm(); $('#camFile').click(); };
+$('#gallery').onclick = () => { arm(); $('#libFile').click(); };
+$('#camFile').onchange = picked; $('#libFile').onchange = picked;
+$('#retry').onclick = () => { arm(); run(); };
+$('#pp').onclick = () => { keepScreen(); micOn(); toggle(); };
+$('#b10').onclick = () => back(10);
+$('#micTest').onclick = async () => {
+  testing = !testing; $('#micTest').textContent = testing ? 'Остановить проверку' : 'Проверить писк';
+  $('#micdbg').textContent = testing ? 'Включаю микрофон…' : '';
+  if (testing) await micRefresh(); else if (!parts.length) micOff();
+};
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible' || !(S.beep || testing)) return;
-  if (mic && mic.stream.getAudioTracks().some(t => t.readyState === 'ended')) micOff();
-  syncMic();
+  if (document.visibilityState !== 'visible') return;
+  if (playing || busy) keepScreen();
+  if (mic || testing) micRefresh();
 });
 
-// ---------- Демо без ключа (?mock=1): вместо голоса пищит ----------
-const MOCK_TASKS = { warnings: [], tasks: [
-  { number: 1, condition: 'Кольцо с током на границе воздуха и парамагнетика.', figure: '', answer: 'B = 2μB₀/(μ+1)',
-    dictation: 'Задача номер один. Кольцо с током лежит на границе воздуха и парамагнетика. Шаг один. Поле в воздухе равно а умножить на бэ нулевое. Поле в магнетике равно бэ умножить на бэ нулевое. Шаг два. Нормальная составляющая индукции непрерывна. Отсюда а равно мю умножить на бэ. Шаг три. Сумма а и бэ равна двум. Шаг четыре. Бэ равно: дробь. Числитель: два. Знаменатель: мю плюс один. Дробь окончена. Ответ: индукция равна: дробь. Числитель: два мю умножить на бэ нулевое. Знаменатель: мю плюс один. Дробь окончена. Конец задачи один.' },
-  { number: 2, condition: 'Две катушки с железными сердечниками, у первой зазор.', figure: '', answer: 'I₁ = I₂(1 + (μ−1)l₁/l)',
-    dictation: 'Задача номер два. Шаг один. Вторая катушка. Индукция бэ равна мю умножить на мю нулевое умножить на аш два. Аш два равно: дробь. Числитель: эн умножить на и два. Знаменатель: эль. Дробь окончена. Шаг два. Первая катушка. Закон полного тока. Аш в железе умножить на открывается скобка эль минус эль один закрывается скобка, плюс аш в воздухе умножить на эль один, равно эн умножить на и один. Ответ: и один равно и два умножить на открывается скобка, один плюс открывается скобка мю минус один закрывается скобка умножить на дробь. Числитель: эль один. Знаменатель: эль. Дробь окончена. Закрывается скобка. Конец задачи два.' },
-  { number: 3, condition: 'Шарик из парамагнетика выносят из поля.', figure: 'Схема: шарик на оси катушки.', answer: 'A = χVB²/(2μ₀)',
-    dictation: 'Задача номер три. Энергия шарика в поле равна минус: дробь. Числитель: хи умножить на вэ умножить на бэ в квадрате. Знаменатель: два мю нулевое. Дробь окончена. Работа равна изменению энергии. Ответ: а равно: дробь. Числитель: хи умножить на вэ умножить на бэ в квадрате. Знаменатель: два мю нулевое. Дробь окончена. Конец задачи три.' }
-] };
-function mockPcm(text) {
-  const words = text.split(/\s+/), out = [];
-  for (const w of words) {
-    const f = 180 + (w.length * 37 % 260), n = Math.round(SR * 0.22), a = new Int16Array(n);
-    for (let i = 0; i < n; i++) a[i] = Math.sin(2 * Math.PI * f * i / SR) * 7000 * Math.min(1, i / 400, (n - i) / 400);
-    out.push(a); out.push(silence(/[.:]$/.test(w) ? 0.6 : 0.08));
-  }
-  return concat(out);
-}
+// ---------- Демо без ключа (?mock=1) ----------
+const MOCK_TEXT = `Задача номер два.
+Две катушки с железными сердечниками.
+Шаг один.
+Вторая катушка.
+Аш два равно.
+Дробь. Числитель: эн умножить на и два. Знаменатель: эль. Дробь окончена.
+Шаг два.
+Первая катушка. Применяем закон полного тока.
+Ответ: и один равно и два умножить на открывается скобка, один плюс открывается скобка мю минус один закрывается скобка умножить на дробь. Числитель: эль один. Знаменатель: эль. Дробь окончена. Закрывается скобка.
+Конец задачи два.`;
 
-// ---------- Запуск ----------
-$('#pick').onclick = () => $('#file').click();
-$('#file').onchange = async e => {
-  for (const f of e.target.files) { try { images.push(await shrink(f)); } catch { status('Не получилось открыть фото', true); } }
-  e.target.value = ''; renderThumbs(); refreshGo();
-};
-$('#clear').onclick = () => { images = []; renderThumbs(); refreshGo(); };
-$('#go').onclick = run;
-$('#voiceit').onclick = () => { keepAlive(); voice(); };
-$('#pp').onclick = () => au.paused ? au.play() : au.pause();
-$('#b10').onclick = () => back(10); $('#f10').onclick = () => fwd(10);
-$('#pTask').onclick = () => { const k = curSeg(); goSeg(au.currentTime - segs[k].start > 3 ? k : k - 1); };
-$('#nTask').onclick = () => goSeg(curSeg() + 1);
-$('#bar').oninput = e => { if (au.duration) au.currentTime = e.target.value / 1000 * au.duration; };
-['timeupdate', 'play', 'pause', 'seeked'].forEach(ev => au.addEventListener(ev, tick));
-loadSettings(); bindSettings(); setupMediaKeys(); refreshGo();
+loadSettings();
+if (!synth) status('В этом браузере нет озвучки. Открой в Safari.', true);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-window.__dk = { get tasks() { return tasks; }, au, MOCK, addMock() { images.push({ b64: '', url: 'icon-180.png' }); renderThumbs(); refreshGo(); } };
 </script>
 </body>
 </html>
