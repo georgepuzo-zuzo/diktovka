@@ -76,9 +76,10 @@ summary{cursor:pointer;font-weight:600}
 'use strict';
 const $ = s => document.querySelector(s);
 const MOCK = new URLSearchParams(location.search).has('mock');
-const DEF = { code: '', speed: 0.8, voice: '', sens: 5 };
-let S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('dk3') || '{}'));
-const save = () => localStorage.setItem('dk3', JSON.stringify(S));
+const DEF = { code: '', speed: 0.8, voice: 'dmitry', sens: 5 };
+let S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('dk4') || localStorage.getItem('dk3') || '{}'));
+if (!localStorage.getItem('dk4')) S.voice = 'dmitry'; // при переходе на новый голос прежний выбор сбрасываем
+const save = () => localStorage.setItem('dk4', JSON.stringify(S));
 const synth = window.speechSynthesis;
 
 const PROMPT = `Ты решаешь задачи по физике и математике первого курса. Реши полностью и аккуратно, проверь размерности и предельные случаи.
@@ -97,8 +98,9 @@ const PROMPT = `Ты решаешь задачи по физике и матем
 function fillVoices() {
   const list = synth ? synth.getVoices().filter(v => v.lang.replace('_', '-').startsWith('ru')) : [];
   const sel = $('#voice'); sel.innerHTML = '';
+  sel.add(new Option('Дмитрий (нейросетевой)', 'dmitry'));
   list.forEach(v => { const o = document.createElement('option'); o.value = v.voiceURI; o.textContent = v.name; sel.append(o); });
-  const best = bestVoice(); if (best) sel.value = best.voiceURI;
+  sel.value = S.voice === 'dmitry' ? 'dmitry' : bestVoice()?.voiceURI || 'dmitry';
 }
 function bestVoice() {
   if (!synth) return null;
@@ -114,8 +116,8 @@ function loadSettings() {
   if (!S.code && !MOCK) $('#settings').open = true;
   fillVoices(); if (synth) synth.onvoiceschanged = fillVoices;
   $('#key').oninput = () => { S.code = $('#key').value.trim(); save(); };
-  $('#voice').onchange = () => { S.voice = $('#voice').value; save(); };
-  $('#speed').oninput = () => { S.speed = +$('#speed').value; $('#speedv').textContent = S.speed + '×'; save(); };
+  $('#voice').onchange = () => { S.voice = $('#voice').value; save(); dropClips(); if (playing) speak(idx); };
+  $('#speed').oninput = () => { S.speed = +$('#speed').value; audio.defaultPlaybackRate = audio.playbackRate = rate(); $('#speedv').textContent = S.speed + '×'; save(); };
   $('#sens').oninput = () => { S.sens = +$('#sens').value; $('#sensv').textContent = S.sens; save(); };
 }
 function status(msg, err) { const s = $('#status'); s.className = 'card' + (err ? ' err' : ''); s.textContent = msg; }
@@ -212,36 +214,88 @@ function mark() {
   parts[idx]?.p.scrollIntoView({ block: 'center', behavior: 'smooth' });
   $('#pp').textContent = playing ? '⏸ Пауза' : '▶ Пуск';
 }
-function stopSpeech() { waiting = false; gen++; clearTimeout(timer); clearTimeout(watchdog); synth.cancel(); }
-function speak(i) {
-  stopSpeech(); idx = Math.max(0, Math.min(parts.length - 1, i));
-  const my = gen, u = new SpeechSynthesisUtterance(parts[idx].t), v = bestVoice();
+// Голос «Дмитрий» приходит с сервера по одному предложению. Если сервер не ответил, читает голос iPhone.
+const TTS = 'https://diktovka-api.vercel.app/api/tts';
+const audio = new Audio();
+const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';
+let clips = new Map(), fails = 0, loaded = -1, resumeAt = 0;
+const rate = () => S.speed / 0.8; // сервер уже читает чуть медленнее обычного
+const neural = () => S.voice === 'dmitry' && fails < 3;
+function clip(i) {
+  const t = parts[i]?.t; if (!t) return null;
+  if (!clips.has(t)) {
+    const job = fetch(TTS, {
+      method: 'POST', signal: AbortSignal.timeout(20000),
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: S.code, text: t })
+    }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); }).then(URL.createObjectURL);
+    job.catch(() => clips.delete(t));
+    clips.set(t, job);
+  }
+  return clips.get(t);
+}
+function dropClips() { clips.forEach(j => j.then(URL.revokeObjectURL, () => {})); clips = new Map(); fails = 0; loaded = -1; }
+function stopSpeech() {
+  waiting = false; gen++; clearTimeout(timer); clearTimeout(watchdog);
+  audio.onended = audio.onloadedmetadata = null; audio.pause(); synth?.cancel();
+}
+function next(my) {
+  if (my !== gen || !playing) return;
+  if (idx + 1 >= parts.length) {
+    if (more) { waiting = true; return; }
+    playing = false; idx = 0; loaded = -1; mark(); return;
+  }
+  const pause = /^(задача|шаг|ответ)/i.test(parts[idx + 1].t) ? 1400 : 600;
+  timer = setTimeout(() => { if (my === gen && playing) speak(idx + 1); }, pause);
+}
+async function speak(i, from = 0) {
+  stopSpeech(); idx = Math.max(0, Math.min(parts.length - 1, i)); loaded = -1; resumeAt = from;
+  const my = gen; mark();
+  if (!neural()) return speakSystem(my);
+  let url;
+  try { url = await clip(idx); } catch { if (my !== gen) return; fails++; return speakSystem(my); }
+  if (my !== gen || !playing) return;
+  fails = 0;
+  audio.src = url; loaded = idx;
+  audio.defaultPlaybackRate = audio.playbackRate = rate();
+  audio.onloadedmetadata = () => {
+    parts[idx].dur = audio.duration / rate();
+    if (from > 0) audio.currentTime = Math.min(from, Math.max(0, audio.duration - 0.2));
+  };
+  audio.onended = () => next(my);
+  audio.play().catch(() => { if (my === gen) { playing = false; mark(); } });
+  clip(idx + 1)?.catch(() => {}); clip(idx + 2)?.catch(() => {}); // заранее, чтобы не было пауз
+}
+function speakSystem(my) {
+  if (!synth) { playing = false; mark(); return; }
+  const u = new SpeechSynthesisUtterance(parts[idx].t), v = bestVoice();
   if (v) u.voice = v; u.lang = 'ru-RU'; u.rate = S.speed; u.volume = 1;
   let started = false;
   u.onstart = () => { started = true; startedAt = Date.now(); };
   u.onend = () => {
     if (my !== gen || !playing) return;
     if (started) parts[idx].dur = (Date.now() - startedAt) / 1000;
-    if (idx + 1 >= parts.length) {
-      if (more) { waiting = true; return; }
-      playing = false; idx = 0; mark(); return;
-    }
-    const pause = /^(задача|шаг|ответ)/i.test(parts[idx + 1].t) ? 1400 : 600;
-    timer = setTimeout(() => { if (my === gen && playing) speak(idx + 1); }, pause);
+    next(my);
   };
   startedAt = Date.now(); window.__u = u; // ссылка, чтобы Safari не потерял событие onend
-  synth.speak(u); mark();
+  synth.speak(u);
   // если iPhone не дал начать речь без нажатия, возвращаем кнопку «Пуск»
   watchdog = setTimeout(() => { if (my === gen && !started && !synth.speaking) { playing = false; mark(); } }, 3000);
 }
-function pause() { playing = false; stopSpeech(); mark(); }
-function resume() { if (!parts.length) return; playing = true; speak(idx); }
+// сколько секунд текущего предложения уже прозвучало
+function heard() {
+  if (loaded === idx) return audio.currentTime / rate();
+  if (neural()) return resumeAt / rate();
+  return playing ? Math.min((Date.now() - startedAt) / 1000, estimate(idx)) : 0;
+}
+function pause() { const at = loaded === idx && !audio.ended ? audio.currentTime : 0; playing = false; stopSpeech(); resumeAt = at; mark(); }
+function resume() { if (!parts.length) return; playing = true; speak(idx, resumeAt); }
 function toggle() { playing ? pause() : resume(); }
 function back(sec = 10) {
   if (!parts.length) return;
-  let got = playing ? Math.min((Date.now() - startedAt) / 1000, estimate(idx)) : 0, i = idx;
+  let got = heard(), i = idx;
   while (got < sec && i > 0) { i--; got += estimate(i); }
-  if (playing) speak(i); else { idx = i; mark(); }
+  const from = neural() ? Math.max(0, got - sec) * rate() : 0;
+  if (playing) speak(i, from); else { idx = i; loaded = -1; resumeAt = from; mark(); }
 }
 
 // ---------- Управление писком ----------
@@ -334,6 +388,7 @@ async function run() {
 }
 function arm() { // вызывается по нажатию: iPhone разрешает звук и микрофон только так
   if (synth) { synth.cancel(); synth.speak(new SpeechSynthesisUtterance(' ')); }
+  if (!playing) { audio.src = SILENCE; loaded = -1; audio.play().catch(() => {}); }
   keepScreen(); micOn();
 }
 async function picked(e) {
@@ -343,7 +398,7 @@ async function picked(e) {
   if (busy) return;
   playing = false; stopSpeech();
   try { images = await Promise.all(files.map(shrink)); } catch { status('Не получилось открыть фото', true); return; }
-  parts = []; idx = 0; tasks = null; done = 0; $('#text').innerHTML = ''; $('#bar').classList.add('hide');
+  dropClips(); resumeAt = 0; parts = []; idx = 0; tasks = null; done = 0; $('#text').innerHTML = ''; $('#bar').classList.add('hide');
   keepScreen(); micRefresh(); run();
 }
 $('#shoot').onclick = () => { arm(); $('#camFile').click(); };
