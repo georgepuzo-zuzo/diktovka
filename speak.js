@@ -3,7 +3,8 @@
 (function () {
 'use strict';
 
-const LATIN = { a: 'а', b: 'бэ', c: 'цэ', d: 'дэ', e: 'е', f: 'эф', g: 'жэ', h: 'аш', i: 'и', j: 'жи', k: 'ка', l: 'эль', m: 'эм', n: 'эн', o: 'о', p: 'пэ', q: 'ку', r: 'эр', s: 'эс', t: 'тэ', u: 'у', v: 'вэ', w: 'дубль вэ', x: 'икс', y: 'игрек', z: 'зэт' };
+// Буквы тянем, чтобы их было слышно отчётливо: «эррр», а не «эр».
+const LATIN = { a: 'ааа', b: 'бэээ', c: 'цэээ', d: 'дэээ', e: 'еее', f: 'эффф', g: 'жэээ', h: 'ашшш', i: 'иии', j: 'жиии', k: 'кааа', l: 'элль', m: 'эммм', n: 'эннн', o: 'ооо', p: 'пэээ', q: 'кууу', r: 'эррр', s: 'эссс', t: 'тэээ', u: 'ууу', v: 'вэээ', w: 'дубль вэээ', x: 'иккс', y: 'игрек', z: 'зэтт' };
 const GREEK = { alpha: 'альфа', beta: 'бэта', gamma: 'гамма', delta: 'дельта', epsilon: 'эпсилон', varepsilon: 'эпсилон', zeta: 'дзета', eta: 'эта', theta: 'тэта', vartheta: 'тэта', kappa: 'каппа', lambda: 'лямбда', mu: 'мю', nu: 'ню', xi: 'кси', pi: 'пи', rho: 'ро', sigma: 'сигма', tau: 'тау', phi: 'фи', varphi: 'фи', chi: 'хи', psi: 'пси', omega: 'омега' };
 const UNI = { α: 'alpha', β: 'beta', γ: 'gamma', δ: 'delta', ε: 'epsilon', θ: 'theta', λ: 'lambda', μ: 'mu', µ: 'mu', ν: 'nu', π: 'pi', ρ: 'rho', σ: 'sigma', τ: 'tau', φ: 'phi', χ: 'chi', ψ: 'psi', ω: 'omega', Δ: 'Delta', Φ: 'Phi', Ω: 'Omega' };
 const OPS = {
@@ -106,16 +107,16 @@ const simple = n => { const l = flat(n); return l.length === 1 && (l[0].k === 'l
 const intOf = n => { const l = flat(n); return l.length === 1 && l[0].k === 'num' && /^\d+$/.test(l[0].v) && !l[0].sup && !l[0].sub ? +l[0].v : null; };
 const ORD = { 2: ['вторая', 'вторых'], 3: ['третья', 'третьих'], 4: ['четвёртая', 'четвёртых'], 5: ['пятая', 'пятых'], 6: ['шестая', 'шестых'], 8: ['восьмая', 'восьмых'] };
 
-function letter(n, both) {
+function letter(n) {
   if (n.greek) {
     const w = GREEK[n.v.toLowerCase()] || n.v;
     return n.v[0] !== n.v[0].toLowerCase() && n.v !== 'Delta' ? w + ' большое' : w;
   }
   const low = n.v.toLowerCase(), w = LATIN[low];
-  return both.has(low) ? w + (n.v === low ? ' малое' : ' большое') : w;
+  return n.v === low ? w : w + ' большое';
 }
 
-function say(list, both) {
+function say(list) {
   const out = []; let prevOperand = false, barOpen = false;
   for (let idx = 0; idx < list.length; idx++) {
     const n = list[idx], next = list[idx + 1];
@@ -125,7 +126,7 @@ function say(list, both) {
     if (prevOperand && operand && n.k !== 'big') out.push(isD ? ',' : 'умножить на');
     let w = '', glue = !!n.glue;
     switch (n.k) {
-      case 'letter': w = letter(n, both); if (isD || (n.v === 'Delta' && next)) glue = true; break;
+      case 'letter': w = letter(n); if (isD || (n.v === 'Delta' && next)) glue = true; break;
       case 'num': w = n.v; break;
       case 'op': w = n.v; break;
       case 'punct': w = n.v; break;
@@ -134,36 +135,36 @@ function say(list, both) {
       case 'open': w = 'скобка открывается,'; glue = true; break;
       case 'close': w = ', скобка закрывается'; break;
       case 'bar': w = barOpen ? ', конец модуля' : 'модуль'; glue = !barOpen; barOpen = !barOpen; break;
-      case 'group': w = say(n.body, both); break;
-      case 'vec': w = 'вектор ' + say(flat(n.body), both); break;
-      case 'word': w = n.v + ' ' + say(flat(n.body), both); break;
+      case 'group': w = say(n.body); break;
+      case 'vec': w = 'вектор ' + say(flat(n.body)); break;
+      case 'word': w = n.v + ' ' + say(flat(n.body)); break;
       case 'sqrt': {
-        const name = !n.n ? 'корень' : 'корень степени ' + say(n.n, both);
-        w = simple(n.body) ? name + ' из ' + say(flat(n.body), both)
-          : `${name}. Под корнем: ${say(flat(n.body), both)}. Корень окончен.`;
+        const name = !n.n ? 'корень' : 'корень степени ' + say(n.n);
+        w = simple(n.body) ? name + ' из ' + say(flat(n.body))
+          : `${name}. Под корнем: ${say(flat(n.body))}. Корень окончен.`;
         break;
       }
       case 'frac': {
         const a = intOf(n.num), b = intOf(n.den);
         if (a !== null && b !== null && ORD[b] && a < 20) w = (a === 1 ? 'одна' : a === 2 ? 'две' : a) + ' ' + ORD[b][a === 1 ? 0 : 1];
-        else w = `Дробь. Числитель: ${say(flat(n.num), both)}. Это всё числитель. Разделить. Знаменатель: ${say(flat(n.den), both)}. Знаменатель и дробь окончены.`;
+        else w = `Дробь. Числитель: ${say(flat(n.num))}. Знаменатель: ${say(flat(n.den))}. Дробь окончена.`;
         break;
       }
       case 'big': {
         w = n.v;
-        if (n.sub) w += ' от ' + say(flat(n.sub), both);
-        if (n.sup) w += ' до ' + say(flat(n.sup), both) + ',';
+        if (n.sub) w += ' от ' + say(flat(n.sub));
+        if (n.sup) w += ' до ' + say(flat(n.sup)) + ',';
         w += n.sub ? '' : ' от'; glue = true;
         break;
       }
     }
     if (n.k !== 'big') {
       if (n.sub) {
-        const v = say(flat(n.sub), both);
+        const v = say(flat(n.sub));
         w += v === '0' ? ' нулевое' : ' ' + v;
       }
       if (n.sup) {
-        let v = say(flat(n.sup), both); const p = intOf(n.sup), l = flat(n.sup);
+        let v = say(flat(n.sup)); const p = intOf(n.sup), l = flat(n.sup);
         const slash = l.length === 3 && l[0].k === 'num' && l[1].v === OPS['/'] && l[2].k === 'num' && ORD[l[2].v] && +l[0].v < 20;
         if (slash) v = l[0].v + ' ' + ORD[l[2].v][l[0].v === '1' ? 0 : 1];
         if (p === 2) w += ' в квадрате';
@@ -179,27 +180,13 @@ function say(list, both) {
     prevOperand = (operand && !glue) || closing;
     const a = list[idx + 2];
     if (n.k === 'letter' && !n.sup && next && next.k === 'open' && a && a.k === 'letter' && a.v === 't' && list[idx + 3] && list[idx + 3].k === 'close' && !list[idx + 3].sup) {
-      out.push('от ' + letter(a, both)); idx += 3; prevOperand = true;
+      out.push('от ' + letter(a)); idx += 3; prevOperand = true;
     }
   }
   return out.join(' ');
 }
 
 const tidy = s => s.replace(/\s+([,.:])/g, '$1').replace(/([.:])[,.]+/g, '$1').replace(/,([,.])/g, '$1').replace(/\s{2,}/g, ' ').trim();
-
-// Из всего решения: какие латинские буквы встречаются и большими, и малыми.
-function mixedCase(math) {
-  const seen = new Set();
-  for (const m of math) (function walk(l) {
-    for (const n of l) {
-      if (!n) continue;
-      if (n.k === 'letter' && !n.greek) seen.add(n.v);
-      if (n.k === 'group') walk(n.body);
-      for (const key of ['num', 'den', 'body', 'sub', 'sup']) if (n[key] && typeof n[key] === 'object' && !Array.isArray(n[key])) walk([n[key]]);
-    }
-  })(parse(tokenize(m)));
-  return new Set([...seen].filter(c => c === c.toLowerCase() && seen.has(c.toUpperCase())));
-}
 
 const MATH = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^$]+?)\$/g;
 
@@ -209,9 +196,7 @@ function toSpeech(text) {
   src = src.split('\n').filter(l => !/^\s*(условие|дано|схема|найти)\s*[:.]/i.test(l)).join('\n');
   // строка с командами LaTeX без долларов тоже формула
   src = src.split('\n').map(l => !/[$]|\\\[|\\\(/.test(l) && /\\[a-zA-Z]+|[_^]/.test(l) && !/[а-яё]{3,}/i.test(l.replace(/\\text\{[^}]*\}/g, '')) ? '$' + l + '$' : l).join('\n');
-  const all = []; src.replace(MATH, (...m) => { all.push(m[1] || m[2] || m[3] || m[4]); return ''; });
-  const both = mixedCase(all);
-  src = src.replace(MATH, (...m) => ' ' + say(parse(tokenize(m[1] || m[2] || m[3] || m[4])), both) + '. ');
+  src = src.replace(MATH, (...m) => ' ' + say(parse(tokenize(m[1] || m[2] || m[3] || m[4]))) + '. ');
   return src.split('\n').map(tidy).map(l => l.replace(/^[.,]\s*/, '')).filter(Boolean).join('\n');
 }
 
