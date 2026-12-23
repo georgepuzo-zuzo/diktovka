@@ -142,13 +142,26 @@ const READ_PROMPT = `На фото условия задач по физике �
 Ничего кроме этого не пиши.`;
 
 // У бесплатной модели Z.ai есть ограничение на частоту, поэтому при отказе ждём и повторяем.
+// Связь иногда обрывается на ходу (Safari пишет «Load failed»), тогда повторяем сами.
+async function post(url, options, label) {
+  for (let attempt = 1; ; attempt++) {
+    try { return await fetch(url, { ...options, signal: AbortSignal.timeout(300000) }); }
+    catch (e) {
+      if (e.name === 'TimeoutError') throw new Error('Сервер не ответил за 5 минут. Нажми «Повторить».');
+      if (attempt >= 5) throw new Error('Нет связи с сервером. Проверь интернет или VPN и нажми «Повторить».');
+      status(`${label}\nСвязь оборвалась, повтор ${attempt} из 4…`);
+      await sleep(3000 * attempt);
+    }
+  }
+}
 async function ask(messages, maxTokens, think, label) {
   for (let attempt = 0; attempt < 6; attempt++) {
-    const r = await fetch(API, {
-      method: 'POST', signal: AbortSignal.timeout(300000),
+    status(label);
+    const r = await post(API, {
+      method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ code: S.code, messages, max_tokens: maxTokens, think })
-    });
+    }, label);
     const d = await r.json().catch(() => ({}));
     if (r.status === 429) {
       for (let t = 15 * (attempt + 1); t > 0; t--) { status(`${label}\nZ.ai занят, повтор через ${t} с`); await sleep(1000); }
