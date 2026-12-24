@@ -220,6 +220,7 @@ function append(text) {
     box.append(p); return { t, p, dur: 0 };
   }));
   $('#bar').classList.remove('hide');
+  loading = null; loadAll(); // появился новый текст
   if (waiting && playing) speak(from); else if (!from) { playing = true; speak(0); }
   waiting = false;
 }
@@ -229,8 +230,8 @@ function mark() {
   parts[idx]?.p.scrollIntoView({ block: 'center', behavior: 'smooth' });
   $('#pp').textContent = playing ? '⏸ Пауза' : '▶ Пуск';
 }
-// Голос «Дмитрий» приходит с сервера по одному предложению. Если он не успел загрузиться, это предложение
-// читает голос iPhone, а на следующем снова пробуем Дмитрия. Нажимать ничего не нужно.
+// Голос «Дмитрий» приходит с сервера по одному предложению. Всё решение загружаем заранее и Дмитрия ждём долго.
+// Голос iPhone только на крайний случай, когда сервер так и не ответил. Нажимать ничего не нужно.
 const TTS = 'https://diktovka-api.vercel.app/api/tts';
 const audio = new Audio();
 const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';
@@ -266,8 +267,8 @@ async function fetchClip(t) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return URL.createObjectURL(await louder(await r.blob()));
     } catch (e) {
-      if (attempt >= 3) throw e;
-      await sleep(1000 * attempt);
+      if (attempt >= 6 || e.message === 'HTTP 401') throw e;
+      await sleep(1500 * attempt);
     }
   }
 }
@@ -280,10 +281,15 @@ function clip(i) {
   }
   return clips.get(t);
 }
-// заранее, чтобы не было пауз и Дмитрий успевал загрузиться
-const prefetch = i => { for (let k = 1; k <= 4; k++) clip(i + k)?.catch(() => {}); };
-// ждём загрузку недолго; если голос уже подводил, ещё меньше
-const soon = job => Promise.race([job, sleep(fails ? 2000 : 8000).then(() => { throw new Error('долго'); })]);
+// Заранее загружаем все реплики по порядку, по две сразу, чтобы во время чтения уже ничего не ждать.
+let loading = null;
+function loadAll() {
+  if (!neural() || loading === clips) return;
+  const mine = loading = clips; let k = idx;
+  const worker = async () => { while (mine === clips && k < parts.length) await clip(k++)?.catch(() => {}); };
+  Promise.all([worker(), worker()]).then(() => { if (loading === mine) loading = null; });
+}
+const soon = job => Promise.race([job, sleep(fails ? 15000 : 45000).then(() => { throw new Error('долго не отвечает'); })]);
 function dropClips() { clips.forEach(j => j.then(URL.revokeObjectURL, () => {})); clips = new Map(); fails = 0; loaded = -1; }
 function stopSpeech() {
   waiting = false; gen++; clearTimeout(timer); clearTimeout(watchdog);
@@ -291,6 +297,7 @@ function stopSpeech() {
 }
 function next(my) {
   if (my !== gen || !playing) return;
+  clearTimeout(timer); clearTimeout(watchdog);
   if (idx + 1 >= parts.length) {
     if (more) { waiting = true; return; }
     playing = false; idx = 0; loaded = -1; mark(); return;
@@ -298,15 +305,35 @@ function next(my) {
   const pause = /^(задача|шаг|ответ)/i.test(parts[idx + 1].t) ? 1400 : 600;
   timer = setTimeout(() => { if (my === gen && playing) speak(idx + 1); }, pause);
 }
+// iPhone иногда молча не даёт включить следующее предложение. Пробуем сами, и только потом встаём на паузу.
+let stuck = 0;
+function retry(my, from, reason) {
+  if (my !== gen || !playing) return;
+  stuck++;
+  if (stuck === 1) timer = setTimeout(() => { if (my === gen && playing) speak(idx, from); }, 700);
+  else if (stuck === 2 && !system) speakSystem(my);
+  else if (stuck === 2) timer = setTimeout(() => { if (my === gen && playing) speak(idx, from); }, 700);
+  else { stuck = 0; playing = false; mark(); $('#micState').textContent = `⚠️ звук не включился (${reason}), нажми «Пуск»`; }
+}
+setInterval(() => { // звук прервали со стороны (камера, микрофон, звонок): продолжаем
+  if (playing && !system && loaded === idx && audio.paused && !audio.ended) audio.play().catch(e => retry(gen, audio.currentTime, e.name));
+}, 2000);
 async function speak(i, from = 0) {
   stopSpeech(); idx = Math.max(0, Math.min(parts.length - 1, i)); loaded = -1; resumeAt = from;
   const my = gen; mark();
   system = false;
   if (!neural()) return speakSystem(my);
   let url;
-  try { url = await soon(clip(idx)); } catch { if (my !== gen) return; fails++; prefetch(idx); return speakSystem(my); }
+  const note = setTimeout(() => { if (my === gen) $('#micState').textContent = 'Загружаю голос Дмитрия…'; }, 1500);
+  try { url = await soon(clip(idx)); }
+  catch (e) {
+    if (my !== gen || !playing) return;
+    fails++; $('#micState').textContent = `Читает Милена: Дмитрий не загрузился (${e.message})`; loadAll(); return speakSystem(my);
+  }
+  finally { clearTimeout(note); }
   if (my !== gen || !playing) return;
   fails = 0;
+  if (/Милен|Загружаю/.test($('#micState').textContent)) $('#micState').textContent = mic ? '🎤 слушаю писк' : '';
   audio.src = url; loaded = idx;
   audio.defaultPlaybackRate = audio.playbackRate = rate();
   audio.onloadedmetadata = () => {
@@ -314,8 +341,9 @@ async function speak(i, from = 0) {
     if (from > 0) audio.currentTime = Math.min(from, Math.max(0, audio.duration - 0.2));
   };
   audio.onended = () => next(my);
-  audio.play().catch(() => { if (my === gen) { playing = false; mark(); } });
-  prefetch(idx);
+  audio.onplaying = () => { stuck = 0; };
+  audio.play().catch(e => retry(my, from, e.name));
+  loadAll();
 }
 function speakSystem(my) {
   system = true;
@@ -323,7 +351,11 @@ function speakSystem(my) {
   const u = new SpeechSynthesisUtterance(parts[idx].t), v = bestVoice();
   if (v) u.voice = v; u.lang = 'ru-RU'; u.rate = S.speed; u.volume = 1;
   let started = false;
-  u.onstart = () => { started = true; startedAt = Date.now(); };
+  u.onstart = () => {
+    started = true; stuck = 0; startedAt = Date.now();
+    // бывает, что iPhone не сообщает о конце фразы: тогда идём дальше сами
+    clearTimeout(watchdog); watchdog = setTimeout(() => next(my), (estimate(idx) * 2 + 5) * 1000);
+  };
   u.onend = () => {
     if (my !== gen || !playing) return;
     if (started) parts[idx].dur = (Date.now() - startedAt) / 1000;
@@ -331,8 +363,7 @@ function speakSystem(my) {
   };
   startedAt = Date.now(); window.__u = u; // ссылка, чтобы Safari не потерял событие onend
   synth.speak(u);
-  // если iPhone не дал начать речь без нажатия, возвращаем кнопку «Пуск»
-  watchdog = setTimeout(() => { if (my === gen && !started && !synth.speaking) { playing = false; mark(); } }, 3000);
+  watchdog = setTimeout(() => { if (!started) retry(my, 0, 'голос iPhone молчит'); }, 4000);
 }
 // сколько секунд текущего предложения уже прозвучало
 function heard() {
