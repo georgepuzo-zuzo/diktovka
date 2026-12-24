@@ -190,13 +190,34 @@ const tidy = s => s.replace(/\s+([,.:])/g, '$1').replace(/([.:])[,.]+/g, '$1').r
 
 const MATH = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^$]+?)\$/g;
 
+const ENV = /\\begin\{(\w+\*?)\}(?:\{[^{}]*\})?([\s\S]*?)\\end\{\1\}/g;
+const sayTex = tex => say(parse(tokenize(tex)));
+// Формула целиком. Фигурную скобку с несколькими случаями читаем по строкам: «значение, при условии».
+function sayMath(tex) {
+  const parts = tex.split(ENV); // до, имя, содержимое, между, имя, содержимое, …, после
+  let out = sayTex(parts[0]);
+  for (let i = 1; i < parts.length; i += 3) {
+    const cases = parts[i] === 'cases';
+    const rows = parts[i + 1].split(/\\\\(?:\[[^\]]*\])?/).filter(r => r.trim()).map(r => {
+      if (!cases) return sayTex(r.replace(/&/g, ' '));
+      const [value, ...cond] = r.split('&'), when = cond.join(' ').replace(/\\text\{\s*(при|если)\s*\}|^\s*(при|если)\s/g, ' ').trim();
+      return sayTex(value.replace(/[,;.]\s*$/, '')) + (when ? ', при ' + sayTex(when.replace(/[,;.]\s*$/, '')) : '');
+    });
+    out += (cases ? ' система. ' : ' ') + rows.join('. ') + (cases ? '. Конец системы. ' : '. ') + sayTex(parts[i + 2]);
+  }
+  return out;
+}
+
 function toSpeech(text) {
   let src = text.replace(/```\w*/g, '').replace(/[*#`]/g, '').replace(/\r/g, '');
+  // формулу, растянутую на несколько строк, собираем в одну, иначе она развалится
+  const join = m => m.replace(/\n+/g, ' ');
+  src = src.replace(MATH, join).replace(ENV, join);
   // условия задач не диктуем
   src = src.split('\n').filter(l => !/^\s*(условие|дано|схема|найти)\s*[:.]/i.test(l)).join('\n');
   // строка с командами LaTeX без долларов тоже формула
   src = src.split('\n').map(l => !/[$]|\\\[|\\\(/.test(l) && /\\[a-zA-Z]+|[_^]/.test(l) && !/[а-яё]{3,}/i.test(l.replace(/\\text\{[^}]*\}/g, '')) ? '$' + l + '$' : l).join('\n');
-  src = src.replace(MATH, (...m) => ' ' + say(parse(tokenize(m[1] || m[2] || m[3] || m[4]))) + '. ');
+  src = src.replace(MATH, (...m) => ' ' + sayMath(m[1] || m[2] || m[3] || m[4]) + '. ');
   return src.split('\n').map(tidy).map(l => l.replace(/^[.,]\s*/, '')).filter(Boolean).join('\n');
 }
 
