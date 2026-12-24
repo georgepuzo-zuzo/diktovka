@@ -221,7 +221,7 @@ function append(text) {
     box.append(p); return { t, p, dur: 0 };
   }));
   $('#bar').classList.remove('hide');
-  loading = null; loadAll(); // появился новый текст
+  loadAll(); // появился новый текст
   if (waiting && playing) speak(from); else if (!from) { playing = true; speak(0); }
   waiting = false;
 }
@@ -258,23 +258,32 @@ async function louder(blob) {
     return new Blob([out], { type: 'audio/wav' });
   } catch { return blob; } // не получилось обработать, играем как есть
 }
+async function ttsOnce(t) {
+  const r = await fetch(TTS, {
+    method: 'POST', signal: AbortSignal.timeout(20000),
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: S.code, text: t })
+  });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.blob();
+}
+// сервис иногда «задумывается»: через 6 секунд шлём второй такой же запрос и берём тот, что ответит первым
+function ttsFast(t) {
+  return new Promise((ok, fail) => {
+    let left = 1, hedge = setTimeout(() => { left++; start(); }, 6000);
+    const start = () => ttsOnce(t).then(b => { clearTimeout(hedge); ok(b); }, e => { if (!--left) { clearTimeout(hedge); fail(e); } });
+    start();
+  });
+}
 async function fetchClip(t) {
   for (let attempt = 1; ; attempt++) {
-    try {
-      const r = await fetch(TTS, {
-        method: 'POST', signal: AbortSignal.timeout(20000),
-        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: S.code, text: t })
-      });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return URL.createObjectURL(await louder(await r.blob()));
-    } catch (e) {
+    try { return URL.createObjectURL(await louder(await ttsFast(t))); }
+    catch (e) {
       if (attempt >= 6 || e.message === 'HTTP 401') throw e;
-      await sleep(1500 * attempt);
+      await sleep(700 * attempt);
     }
   }
 }
-function clip(i) {
-  const t = parts[i]?.t; if (!t) return null;
+function clipText(t) {
   if (!clips.has(t)) {
     const job = fetchClip(t);
     job.catch(() => clips.delete(t));
@@ -282,16 +291,26 @@ function clip(i) {
   }
   return clips.get(t);
 }
-// Заранее загружаем все реплики по порядку, по две сразу, чтобы во время чтения уже ничего не ждать.
-let loading = null;
-function loadAll() {
-  if (!neural() || loading === clips) return;
-  const mine = loading = clips; let k = idx;
-  const worker = async () => { while (mine === clips && k < parts.length) await clip(k++)?.catch(() => {}); };
-  Promise.all([worker(), worker()]).then(() => { if (loading === mine) loading = null; });
+const clip = i => parts[i] && clipText(parts[i].t);
+// Очередь загрузки: по три реплики сразу. Наполняется ещё во время решения, поэтому к началу чтения голос уже готов.
+let queue = [], active = 0;
+function preload(texts, first) {
+  if (!neural()) return;
+  const rest = queue.filter(t => !texts.includes(t));
+  queue = first ? [...texts, ...rest] : [...rest, ...texts];
+  pump();
 }
+function pump() {
+  while (active < 3 && queue.length) {
+    const t = queue.shift();
+    if (clips.has(t)) continue;
+    active++;
+    clipText(t).catch(() => {}).finally(() => { active--; pump(); });
+  }
+}
+const loadAll = () => preload(parts.slice(idx).map(x => x.t), true); // что читать следующим, то и грузим первым
 const soon = job => Promise.race([job, sleep(fails ? 15000 : 45000).then(() => { throw new Error('долго не отвечает'); })]);
-function dropClips() { clips.forEach(j => j.then(URL.revokeObjectURL, () => {})); clips = new Map(); fails = 0; loaded = -1; }
+function dropClips() { clips.forEach(j => j.then(URL.revokeObjectURL, () => {})); clips = new Map(); queue = []; fails = 0; loaded = -1; }
 function stopSpeech() {
   waiting = false; gen++; clearTimeout(timer); clearTimeout(watchdog);
   audio.onended = audio.onloadedmetadata = null; audio.pause(); synth?.cancel();
@@ -462,7 +481,7 @@ async function solveAll() {
   let error;
   const solve = async t => {
     if (t.text) return;
-    try { t.text = await solveTask(t, images, `Решаю задачу ${t.n}…`); progress(); } catch (e) { error = e; }
+    try { t.text = await solveTask(t, images, `Решаю задачу ${t.n}…`); preload(splitText(t.text)); progress(); } catch (e) { error = e; }
   };
   progress();
   await Promise.all(todo.map(solve));
