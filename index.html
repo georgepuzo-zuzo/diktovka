@@ -415,7 +415,26 @@ async function micRefresh() {
 const keepScreen = () => { try { navigator.wakeLock?.request('screen').catch(() => {}); } catch {} };
 
 // ---------- Основной сценарий ----------
-let images = [], busy = false, tasks = null, done = 0;
+let images = [], busy = false, tasks = null;
+// Сначала решаем все задачи сразу (так ждать почти столько же, сколько одну), потом читаем
+// от самого короткого решения к самому длинному. Если задача не решилась, пробуем её ещё раз.
+async function solveAll() {
+  const todo = tasks.filter(t => !t.said);
+  const progress = () => status(`Решаю задачи: готово ${tasks.filter(t => t.text).length} из ${tasks.length}… Не блокируй экран.`);
+  let error;
+  const solve = async t => {
+    if (t.text) return;
+    try { t.text = await solveTask(t, images, `Решаю задачу ${t.n}…`); progress(); } catch (e) { error = e; }
+  };
+  progress();
+  await Promise.all(todo.map(solve));
+  for (const t of todo) await solve(t);
+  const ready = todo.filter(t => t.text).sort((a, b) => a.text.length - b.text.length);
+  const failed = todo.filter(t => !t.text);
+  more = failed.length > 0; // голос подождёт в конце, пока не нажмут «Повторить»
+  if (ready.length) { append(ready.map(t => t.text).join('\n')); ready.forEach(t => t.said = true); }
+  if (failed.length) throw new Error(`Не решились задачи: ${failed.map(t => t.n).join(', ')}. ${error.message}`);
+}
 async function run() {
   if (busy || !images.length) return; busy = true;
   $('#retry').classList.add('hide'); $('#shoot').disabled = $('#gallery').disabled = true;
@@ -424,18 +443,12 @@ async function run() {
     else {
       status('Читаю фото… Не блокируй экран.');
       tasks ||= await readTasks(images);
-      more = true;
-      for (; done < tasks.length; done++) {
-        const label = `Решаю задачу ${done + 1} из ${tasks.length}…`;
-        status(label);
-        const text = await solveTask(tasks[done], images, label);
-        more = done + 1 < tasks.length;
-        append(text);
-      }
+      await solveAll();
     }
     $('#status').classList.add('hide');
   } catch (e) {
-    more = false; waiting = false; status('Ошибка: ' + e.message, true); $('#retry').classList.remove('hide');
+    if (!tasks?.some(t => t.said)) { more = false; waiting = false; }
+    status('Ошибка: ' + e.message, true); $('#retry').classList.remove('hide');
   }
   busy = false; $('#shoot').disabled = $('#gallery').disabled = false;
 }
@@ -451,7 +464,7 @@ async function picked(e) {
   if (busy) return;
   playing = false; stopSpeech();
   try { images = await Promise.all(files.map(shrink)); } catch { status('Не получилось открыть фото', true); return; }
-  dropClips(); resumeAt = 0; parts = []; idx = 0; tasks = null; done = 0; $('#text').innerHTML = ''; $('#bar').classList.add('hide');
+  dropClips(); resumeAt = 0; parts = []; idx = 0; tasks = null; more = false; $('#text').innerHTML = ''; $('#bar').classList.add('hide');
   keepScreen(); micRefresh(); run();
 }
 $('#shoot').onclick = () => { arm(); $('#camFile').click(); };
