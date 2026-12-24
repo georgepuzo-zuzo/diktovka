@@ -353,25 +353,27 @@ function back(sec = 10) {
 
 // ---------- Управление писком ----------
 let mic = null, testing = false, lastDbg = 0, lastAct = '';
-// Ищет короткий ровный тон 1,8–4,5 кГц: один выраженный пик, сильно выше фона и соседних частот.
+// Ищет гудок Пумбы: низкий тон около 500 Гц вместе с сильной третьей гармоникой (около 1500 Гц).
+// Оба пика должны быть громкими и острыми, а частота держаться на месте, тогда это не речь.
 function startDetector(an, rate, cb) {
   const buf = new Float32Array(an.frequencyBinCount), hz = rate / an.fftSize, B = f => Math.round(f / hz);
   let run = 0, off = 0, on = false, lastPk = -1, beeps = 0, tm = null;
+  const top = (a, b) => { let k = a; for (let i = a + 1; i <= b; i++) if (buf[i] > buf[k]) k = i; return k; };
+  // насколько пик выше того, что в стороне от него
+  const sharp = k => { let side = -140; for (let d = 4; d <= 8; d++) side = Math.max(side, buf[k - d], buf[k + d]); return buf[k] - side; };
   const iv = setInterval(() => {
     an.getFloatFrequencyData(buf);
     for (let i = 0; i < buf.length; i++) if (!(buf[i] > -140)) buf[i] = -140;
-    const contrast = 24 - S.sens * 1.2, absDb = -35 - S.sens * 3;
-    let pk = B(1800); const hi = B(4500);
-    for (let i = pk; i <= hi; i++) if (buf[i] > buf[pk]) pk = i;
+    const absDb = -25 - S.sens * 3;
+    const pk = top(B(420), B(620)), third = top(3 * pk - 4, 3 * pk + 4);
     let sum = 0, n = 0;
-    for (let i = B(300); i <= B(6000); i++) if (Math.abs(i - pk) > 6) { sum += buf[i]; n++; }
+    for (let i = B(2200); i <= B(6000); i++) { sum += buf[i]; n++; }
     const bg = sum / n, pdb = buf[pk];
-    let side = -140; for (let d = 4; d <= 8; d++) side = Math.max(side, buf[pk - d], buf[pk + d]);
-    const tonal = pdb > absDb && pdb - bg > contrast && pdb - side > 10;
+    const tonal = pdb > absDb && buf[third] > absDb - 12 && pdb - bg > 20 && sharp(pk) > 12 && sharp(third) > 12;
     run = tonal ? (lastPk >= 0 && Math.abs(pk - lastPk) <= 3 ? run + 1 : 1) : 0;
     lastPk = tonal ? pk : -1;
     off = tonal ? 0 : off + 1;
-    if (!on && run >= 5) {
+    if (!on && run >= 4) {
       on = true; beeps++; clearTimeout(tm);
       tm = setTimeout(() => { cb({ type: 'act', n: beeps }); beeps = 0; }, 800);
     }
