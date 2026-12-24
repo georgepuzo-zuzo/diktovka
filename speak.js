@@ -11,10 +11,13 @@ const OPS = {
   '=': 'равно', '+': 'плюс', '-': 'минус', '−': 'минус', '*': 'умножить на', '·': 'умножить на', '×': 'умножить на', '/': 'разделить на', '<': 'меньше', '>': 'больше', '≈': 'приблизительно равно', '≤': 'меньше или равно', '≥': 'больше или равно', '±': 'плюс минус',
   cdot: 'умножить на', times: 'умножить на', div: 'разделить на', approx: 'приблизительно равно', sim: 'порядка', equiv: 'тождественно равно', neq: 'не равно', ne: 'не равно', le: 'меньше или равно', leq: 'меньше или равно', ge: 'больше или равно', geq: 'больше или равно', ll: 'много меньше', gg: 'много больше', pm: 'плюс минус', mp: 'минус плюс', propto: 'пропорционально', to: 'стремится к', rightarrow: 'стремится к', Rightarrow: '. Отсюда,', implies: '. Отсюда,', Longrightarrow: '. Отсюда,', Leftrightarrow: 'равносильно', perp: 'перпендикулярно', parallel: 'параллельно'
 };
-const FUNCS = { sin: 'синус', cos: 'косинус', tan: 'тангенс', tg: 'тангенс', cot: 'котангенс', ctg: 'котангенс', arcsin: 'арксинус', arccos: 'арккосинус', arctan: 'арктангенс', arctg: 'арктангенс', ln: 'натуральный логарифм', log: 'логарифм', exp: 'экспонента', lim: 'предел', max: 'максимум', min: 'минимум' };
+const FUNCS = { sin: 'синус', cos: 'косинус', tan: 'тангенс', tg: 'тангенс', cot: 'котангенс', ctg: 'котангенс', arcsin: 'арксинус', arccos: 'арккосинус', arctan: 'арктангенс', arctg: 'арктангенс', ln: 'натуральный логарифм', lg: 'десятичный логарифм', log: 'логарифм', exp: 'экспонента', lim: 'предел', max: 'максимум', min: 'минимум' };
 const SKIP = new Set(['left', 'right', 'big', 'Big', 'bigl', 'bigr', 'displaystyle', 'limits', 'quad', 'qquad', ',', ';', ':', '!', ' ', 'boxed', 'textstyle']);
 
+// модель иногда пишет ln или sin без косой черты, и тогда это читалось по буквам
+const BARE = /(?<![\\a-zA-Z]|\\(?:text|mathrm|operatorname)\{)(arcsin|arccos|arctan|arctg|sin|cos|ctg|tg|ln|lg|log|exp)/g;
 function tokenize(s) {
+  s = s.replace(BARE, '\\$1 ');
   const re = /\\[a-zA-Z]+|\\.|\d+(?:[.,]\d+)?|\s+|./gu;
   return (s.match(re) || []).filter(t => !/^\s+$/.test(t));
 }
@@ -218,6 +221,7 @@ function toSpeech(text) {
   // строка с командами LaTeX без долларов тоже формула
   src = src.split('\n').map(l => !/[$]|\\\[|\\\(/.test(l) && /\\[a-zA-Z]+|[_^]/.test(l) && !/[а-яё]{3,}/i.test(l.replace(/\\text\{[^}]*\}/g, '')) ? '$' + l + '$' : l).join('\n');
   src = src.replace(MATH, (...m) => ' ' + sayMath(m[1] || m[2] || m[3] || m[4]) + '. ');
+  src = src.replace(/(?<![a-zA-Zа-яё])ln(?![a-zA-Zа-яё])/g, 'натуральный логарифм');
   return src.split('\n').map(tidy).map(l => l.replace(/^[.,]\s*/, '')).filter(Boolean).join('\n');
 }
 
