@@ -63,7 +63,7 @@ summary{cursor:pointer;font-weight:600}
   <input id="sens" type="range" min="1" max="10" step="1">
   <button id="micTest" style="margin-top:8px">Проверить писк</button>
   <div id="micdbg"></div>
-  <p class="hint">Один писк: пауза или продолжение. Два писка: назад на 10 секунд. Экран должен оставаться включённым.</p>
+  <p class="hint">Один писк: пауза или продолжение. Два писка: назад на 10 секунд. Один долгий (3 секунды): задачу сначала. Два долгих: вперёд на 10 секунд. Экран должен оставаться включённым.</p>
 </details>
 
 <div id="bar" class="hide">
@@ -82,7 +82,7 @@ if (!localStorage.getItem('dk4')) S.voice = 'dmitry'; // при переходе
 const save = () => localStorage.setItem('dk4', JSON.stringify(S));
 const synth = window.speechSynthesis;
 
-const PROMPT = `Ты решаешь задачи по физике и математике первого курса. Реши полностью и аккуратно, проверь размерности и предельные случаи.
+const PROMPT = `Ты решаешь задачи по теории функций комплексного переменного (ТФКП). Не по физике: это комплексные числа и функции, условия Коши-Римана, ряды Тейлора и Лорана, особые точки, вычеты, контурные интегралы, конформные отображения. Реши полностью и аккуратно. Особенно проверь: какие особые точки лежат внутри контура, порядок полюса, направление обхода, выбор ветви многозначной функции.
 
 Ответ будет прочитан вслух, человек записывает решение в тетрадь. Поэтому:
 - Только решение. Не пересказывай и не переписывай условие, не пиши «Дано» и «Найти», без вступлений и выводов о методе.
@@ -91,9 +91,9 @@ const PROMPT = `Ты решаешь задачи по физике и матем
 - Решение максимально краткое, но без логических пробелов: из каждой строки должно быть понятно, откуда взялась следующая, кроме совсем очевидного.
 - Известные законы и табличные формулы отдельной строкой в общем виде не пиши: сразу подставляй в них величины задачи. Всё неизвестное выводи: что подставили, что получили.
 - Ключевые шаги не пропускай: исходное уравнение с подставленными величинами, важную подстановку, интегрирование или дифференцирование с пределами. Математические преобразования (приведение к общему знаменателю, раскрытие скобок, сокращения, приведение подобных, перенос слагаемых) не расписывай, пиши сразу результат.
-- Слов как можно меньше, решение идёт формулами. Если формула понятна без слов, не пиши ничего. Если без слов непонятно, какой это закон или что подставили, напиши 2–4 слова («По закону Гаусса»). Без вводных фраз («найдём», «тогда получаем», «следовательно»), рассуждений и повторов. Размерности и предельные случаи проверь про себя.
+- Слов как можно меньше, решение идёт формулами. Если формула понятна без слов, не пиши ничего. Если без слов непонятно, какой это закон или что подставили, напиши 2–4 слова («По теореме о вычетах»). Без вводных фраз («найдём», «тогда получаем», «следовательно»), рассуждений и повторов. Проверку делай про себя.
 - Каждая формула отдельной строкой.
-- Каждую формулу и каждое обозначение пиши в LaTeX между знаками доллара: $B_0 = \\frac{\\mu_0 I R^2}{2 (R^2 + z^2)^{3/2}}$. Дроби только через \\frac. Не описывай формулы словами.
+- Каждую формулу и каждое обозначение пиши в LaTeX между знаками доллара: $B_0 = \\frac{\\mu_0 I R^2}{2 (R^2 + z^2)^{3/2}}$. Дроби только через \\frac. Вычет, действительную и мнимую часть пиши \\operatorname{Res}, \\operatorname{Re}, \\operatorname{Im}, сопряжённое \\bar z. Не описывай формулы словами.
 - Последняя строка: «Ответ:» и формула.
 - Без markdown, заголовков и списков.`;
 
@@ -136,10 +136,10 @@ async function shrink(file) {
 }
 const API = 'https://diktovka-api.vercel.app/api/solve';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const READ_PROMPT = `На фото условия задач по физике или математике. Перепиши все задачи по порядку, без решения. Формат строго такой:
+const READ_PROMPT = `На фото условия задач по теории функций комплексного переменного (ТФКП). Перепиши все задачи по порядку, без решения. Очень внимательно переписывай знаки, модули, черту сопряжения, степени, индексы и уравнение контура. Формат строго такой:
 === 1 ===
 Условие: ...
-Схема: ... (только если у задачи есть рисунок: какие элементы и как именно соединены, что последовательно, что параллельно, где ключ, источник, выход)
+Схема: ... (только если у задачи есть рисунок: контур или область: линии, точки, направление обхода)
 === 2 ===
 ...
 Ничего кроме этого не пиши.`;
@@ -240,6 +240,7 @@ let clips = new Map(), fails = 0, loaded = -1, resumeAt = 0;
 const rate = () => S.speed / 0.8; // сервер уже читает чуть медленнее обычного
 const neural = () => S.voice === 'dmitry';
 let system = false; // текущее предложение читает голос iPhone
+let ended = false; // всё прочитано до конца
 // Голос с сервера тихий для шумной комнаты: усиливаем в несколько раз и мягко срезаем пики, чтобы не хрипело.
 const BOOST = 3;
 async function louder(blob) {
@@ -320,7 +321,7 @@ function next(my) {
   clearTimeout(timer); clearTimeout(watchdog);
   if (idx + 1 >= parts.length) {
     if (more) { waiting = true; return; }
-    playing = false; idx = 0; loaded = -1; mark(); return;
+    playing = false; idx = 0; loaded = -1; ended = true; mark(); return;
   }
   const pause = /^(задача|шаг|ответ)/i.test(parts[idx + 1].t) ? 1400 : 600;
   timer = setTimeout(() => { if (my === gen && playing) speak(idx + 1); }, pause);
@@ -339,7 +340,7 @@ setInterval(() => { // звук прервали со стороны (камер
   if (playing && !system && loaded === idx && audio.paused && !audio.ended) audio.play().catch(e => retry(gen, audio.currentTime, e.name));
 }, 2000);
 async function speak(i, from = 0) {
-  stopSpeech(); idx = Math.max(0, Math.min(parts.length - 1, i)); loaded = -1; resumeAt = from;
+  stopSpeech(); idx = Math.max(0, Math.min(parts.length - 1, i)); loaded = -1; resumeAt = from; ended = false;
   const my = gen; mark();
   system = false;
   if (!neural()) return speakSystem(my);
@@ -402,13 +403,41 @@ function back(sec = 10) {
   if (playing) speak(i, from); else { idx = i; loaded = -1; resumeAt = from; mark(); }
 }
 
+// ---------- Долгие писки ----------
+const isHead = i => parts[i].p.classList.contains('head');
+const headOf = i => { while (i > 0 && !isHead(i)) i--; return i; };
+const JUST = 15; // секунд с начала задачи: долгий писк в это время повторяет прошлую задачу
+// где мы сейчас: начало текущей задачи и сколько секунд она уже читается
+function position() {
+  if (!parts.length) return null;
+  if (ended) return { head: headOf(parts.length - 1), sec: Infinity };
+  const head = headOf(idx);
+  let sec = heard();
+  for (let i = head; i < idx; i++) sec += estimate(i) + 0.6;
+  return { head, sec };
+}
+// Задачу сначала. Если новая задача только началась, значит хотели повторить ту, что прозвучала перед ней.
+function again(at = position()) {
+  if (!at || !parts[at.head]) return;
+  playing = true;
+  speak(at.sec <= JUST && at.head > 0 ? headOf(at.head - 1) : at.head);
+}
+function forward(sec = 10) {
+  if (!parts.length || ended) return;
+  let i = idx, pos = heard() + sec;
+  while (i < parts.length - 1 && pos >= estimate(i)) pos -= estimate(i++);
+  const from = pos * rate();
+  if (playing) speak(i, from); else { idx = i; loaded = -1; resumeAt = from; mark(); }
+}
+
 // ---------- Управление писком ----------
-let mic = null, testing = false, lastDbg = 0, lastAct = '';
+let mic = null, testing = false, lastDbg = 0, lastAct = '', pressedAt = null;
 // Ищет гудок Пумбы: низкий тон около 500 Гц вместе с сильной третьей гармоникой (около 1500 Гц).
 // Оба пика должны быть громкими и острыми, а частота держаться на месте, тогда это не речь.
 function startDetector(an, rate, cb) {
+  const LONG = 2500; // держать кнопку «секунды три»: с запасом считаем долгим от 2,5 с
   const buf = new Float32Array(an.frequencyBinCount), hz = rate / an.fftSize, B = f => Math.round(f / hz);
-  let run = 0, heardAt = 0, on = false, lastPk = -1, beeps = 0, tm = null;
+  let run = 0, heardAt = 0, startAt = 0, on = false, lastPk = -1, beeps = 0, longs = 0, tm = null;
   const top = (a, b) => { let k = a; for (let i = a + 1; i <= b; i++) if (buf[i] > buf[k]) k = i; return k; };
   // насколько пик выше того, что в стороне от него
   const sharp = k => { let side = -140; for (let d = 4; d <= 8; d++) side = Math.max(side, buf[k - d], buf[k + d]); return buf[k] - side; };
@@ -429,10 +458,16 @@ function startDetector(an, rate, cb) {
     const now = performance.now(), strong = tonal && pdb > absDb + 8 && buf[third] > absDb - 4 && sharp(pk) > 12 && sharp(third) > 12;
     if (tonal) heardAt = now;
     if (!on && (run >= 2 || strong)) {
-      on = true; beeps++; clearTimeout(tm);
-      tm = setTimeout(() => { cb({ type: 'act', n: beeps }); beeps = 0; }, 1100);
+      on = true; startAt = now; clearTimeout(tm);
+      if (!beeps && !longs) cb({ type: 'start' });
     }
-    if (on && !tonal && now - heardAt >= 90) on = false;
+    // конец гудка; внутри долгого гудка короткие провалы прощаем
+    if (on && !tonal && now - heardAt >= (heardAt - startAt > 600 ? 400 : 90)) {
+      on = false;
+      const long = heardAt - startAt >= LONG;
+      long ? longs++ : beeps++;
+      tm = setTimeout(() => { cb({ type: 'act', n: beeps, long: longs }); beeps = longs = 0; }, long || longs ? 2000 : 1000);
+    }
     cb({ type: 'dbg', hz: Math.round(pk * hz), pdb, bg, tonal });
   }, 25);
   return () => { clearInterval(iv); clearTimeout(tm); };
@@ -443,10 +478,12 @@ function onBeep(ev) {
     $('#micdbg').textContent = `пик ${ev.hz} Гц, ${ev.pdb.toFixed(0)} дБ, фон ${ev.bg.toFixed(0)} дБ, писк: ${ev.tonal ? 'ДА' : 'нет'}\n${lastAct}`;
     return;
   }
-  const txt = ev.n === 1 ? 'один писк: пауза или пуск' : 'два писка: назад на 10 с';
+  if (ev.type === 'start') { pressedAt = position(); return; }
+  const txt = ev.long ? (ev.long === 1 ? 'долгий писк: задачу сначала' : 'два долгих: вперёд на 10 с') : ev.n === 1 ? 'один писк: пауза или пуск' : 'два писка: назад на 10 с';
   lastAct = 'последнее: ' + txt; $('#micState').textContent = '🎤 ' + txt;
   if (testing) return;
-  ev.n === 1 ? toggle() : back(10);
+  if (ev.long) ev.long === 1 ? again(pressedAt) : forward(10);
+  else ev.n === 1 ? toggle() : back(10);
 }
 let micStarting = null;
 function micOn() {
@@ -521,7 +558,7 @@ async function picked(e) {
   if (busy) return;
   playing = false; stopSpeech();
   try { images = await Promise.all(files.map(shrink)); } catch { status('Не получилось открыть фото', true); return; }
-  dropClips(); resumeAt = 0; parts = []; idx = 0; tasks = null; more = false; $('#text').innerHTML = ''; $('#bar').classList.add('hide');
+  dropClips(); resumeAt = 0; parts = []; idx = 0; tasks = null; more = false; ended = false; $('#text').innerHTML = ''; $('#bar').classList.add('hide');
   keepScreen(); micRefresh(); run();
 }
 $('#shoot').onclick = () => { arm(); $('#camFile').click(); };

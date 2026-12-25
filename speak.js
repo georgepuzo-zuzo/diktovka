@@ -9,15 +9,15 @@ const GREEK = { alpha: 'альфа', beta: 'бэта', gamma: 'гамма', delt
 const UNI = { α: 'alpha', β: 'beta', γ: 'gamma', δ: 'delta', ε: 'epsilon', θ: 'theta', λ: 'lambda', μ: 'mu', µ: 'mu', ν: 'nu', π: 'pi', ρ: 'rho', σ: 'sigma', τ: 'tau', φ: 'phi', χ: 'chi', ψ: 'psi', ω: 'omega', Δ: 'Delta', Φ: 'Phi', Ω: 'Omega' };
 const OPS = {
   '=': 'равно', '+': 'плюс', '-': 'минус', '−': 'минус', '*': 'умножить на', '·': 'умножить на', '×': 'умножить на', '/': 'разделить на', '<': 'меньше', '>': 'больше', '≈': 'приблизительно равно', '≤': 'меньше или равно', '≥': 'больше или равно', '±': 'плюс минус',
-  cdot: 'умножить на', times: 'умножить на', div: 'разделить на', approx: 'приблизительно равно', sim: 'порядка', equiv: 'тождественно равно', neq: 'не равно', ne: 'не равно', le: 'меньше или равно', leq: 'меньше или равно', ge: 'больше или равно', geq: 'больше или равно', ll: 'много меньше', gg: 'много больше', pm: 'плюс минус', mp: 'минус плюс', propto: 'пропорционально', to: 'стремится к', rightarrow: 'стремится к', Rightarrow: '. Отсюда,', implies: '. Отсюда,', Longrightarrow: '. Отсюда,', Leftrightarrow: 'равносильно', perp: 'перпендикулярно', parallel: 'параллельно'
+  cdot: 'умножить на', times: 'умножить на', div: 'разделить на', approx: 'приблизительно равно', sim: 'порядка', equiv: 'тождественно равно', neq: 'не равно', ne: 'не равно', le: 'меньше или равно', leq: 'меньше или равно', ge: 'больше или равно', geq: 'больше или равно', ll: 'много меньше', gg: 'много больше', pm: 'плюс минус', mp: 'минус плюс', propto: 'пропорционально', to: 'стремится к', rightarrow: 'стремится к', Rightarrow: '. Отсюда,', implies: '. Отсюда,', Longrightarrow: '. Отсюда,', in: 'принадлежит', Leftrightarrow: 'равносильно', perp: 'перпендикулярно', parallel: 'параллельно'
 };
-const FUNCS = { sin: 'синус', cos: 'косинус', tan: 'тангенс', tg: 'тангенс', cot: 'котангенс', ctg: 'котангенс', arcsin: 'арксинус', arccos: 'арккосинус', arctan: 'арктангенс', arctg: 'арктангенс', ln: 'натуральный логарифм', lg: 'десятичный логарифм', log: 'логарифм', exp: 'экспонента', lim: 'предел', max: 'максимум', min: 'минимум' };
+const FUNCS = { sin: 'синус', cos: 'косинус', tan: 'тангенс', tg: 'тангенс', cot: 'котангенс', ctg: 'котангенс', arcsin: 'арксинус', arccos: 'арккосинус', arctan: 'арктангенс', arctg: 'арктангенс', ln: 'натуральный логарифм', lg: 'десятичный логарифм', log: 'логарифм', exp: 'экспонента', lim: 'предел', res: 'вычет', Res: 'вычет', Re: 'действительная часть', Im: 'мнимая часть', arg: 'аргумент', Arg: 'аргумент', Ln: 'Логарифм большое', sh: 'гиперболический синус', sinh: 'гиперболический синус', ch: 'гиперболический косинус', cosh: 'гиперболический косинус', th: 'гиперболический тангенс', tanh: 'гиперболический тангенс', max: 'максимум', min: 'минимум' };
 const SKIP = new Set(['left', 'right', 'big', 'Big', 'bigl', 'bigr', 'displaystyle', 'limits', 'quad', 'qquad', ',', ';', ':', '!', ' ', 'boxed', 'textstyle']);
 
 // модель иногда пишет ln или sin без косой черты, и тогда это читалось по буквам
 const BARE = /(?<![\\a-zA-Z]|\\(?:text|mathrm|operatorname)\{)(arcsin|arccos|arctan|arctg|sin|cos|ctg|tg|ln|lg|log|exp)/g;
 function tokenize(s) {
-  s = s.replace(BARE, '\\$1 ');
+  s = s.replace(BARE, '\\$1 ').replace(/(?<![a-zA-Z\\]|\\(?:text|mathrm|operatorname)\{)(Res|res|Re|Im|Arg|Ln)(?![a-z])/g, '\\$1 ');
   const re = /\\[a-zA-Z]+|\\.|\d+(?:[.,]\d+)?|\s+|./gu;
   return (s.match(re) || []).filter(t => !/^\s+$/.test(t));
 }
@@ -49,7 +49,8 @@ function parse(tokens) {
       if (c === 'frac' || c === 'dfrac' || c === 'tfrac') return { k: 'frac', num: arg(), den: arg() };
       if (c === 'sqrt') { let n = null; if (tokens[i] === '[') { i++; n = seq(']'); } return { k: 'sqrt', n, body: arg() }; }
       if (c === 'vec' || c === 'overrightarrow' || c === 'mathbf') return { k: 'vec', body: arg() };
-      if (c === 'bar' || c === 'overline') return { k: 'word', v: 'среднее', body: arg() };
+      if (c === 'bar' || c === 'overline') return { k: 'word', v: 'с чертой', body: arg() };
+      if (c === 'mathbb') { const a = raw(); return { k: 'text', v: a === 'C' ? 'множество комплексных чисел' : a === 'R' ? 'множество вещественных чисел' : a }; }
       if (c === 'dot') return { k: 'word', v: 'производная по времени', body: arg() };
       if (c === 'hat' || c === 'tilde') return arg();
       if (c === 'mathcal' || c === 'mathscr') { const a = raw(); return /E/.test(a) ? { k: 'text', v: 'эдэс' } : { k: 'text', v: LATIN[a.toLowerCase()] || a }; }
@@ -82,6 +83,7 @@ function parse(tokens) {
     if (t === ',') return { k: 'punct', v: ',' };
     if (t === '.' || t === ';') return { k: 'punct', v: '.' };
     if (t === '%') return { k: 'text', v: 'процентов' };
+    if (t === '!') return { k: 'text', v: 'факториал', post: true };
     if (t === '}' || t === '&' || t === '~' || t === '$') return { k: 'none' };
     return { k: 'text', v: t };
   }
@@ -122,7 +124,7 @@ function letter(n) {
 function say(list) {
   const out = []; let prevOperand = false, barOpen = false;
   for (let idx = 0; idx < list.length; idx++) {
-    const n = list[idx], next = list[idx + 1];
+    let n = list[idx]; const next = list[idx + 1];
     const closing = n.k === 'close' || (n.k === 'bar' && barOpen);
     const operand = !['op', 'punct', 'close'].includes(n.k) && !closing && !n.post;
     const isD = n.k === 'letter' && n.v === 'd' && next && (next.k === 'letter' || next.k === 'vec');
@@ -134,13 +136,19 @@ function say(list) {
       case 'op': w = n.v; break;
       case 'punct': w = n.v; break;
       case 'text': w = n.v; break;
-      case 'func': w = FUNCS[n.v] + (next && next.k !== 'open' ? '' : ' от'); glue = true; break;
+      case 'func': {
+        glue = true;
+        const at = n.sub && (FUNCS[n.v] === 'вычет' ? ' в точке ' : n.v === 'lim' ? ' при ' : '');
+        if (at) { w = FUNCS[n.v] + at + say(flat(n.sub)) + ','; n = { ...n, sub: null }; }
+        else w = FUNCS[n.v] + (next && next.k === 'open' ? ' от' : '');
+        break;
+      }
       case 'open': w = 'скобка открывается,'; glue = true; break;
       case 'close': w = ', скобка закрывается'; break;
       case 'bar': w = barOpen ? ', конец модуля' : 'модуль'; glue = !barOpen; barOpen = !barOpen; break;
       case 'group': w = say(n.body); break;
       case 'vec': w = 'вектор ' + say(flat(n.body)); break;
-      case 'word': w = n.v + ' ' + say(flat(n.body)); break;
+      case 'word': w = n.v === 'с чертой' ? say(flat(n.body)) + ' с чертой' : n.v + ' ' + say(flat(n.body)); break;
       case 'sqrt': {
         const name = !n.n ? 'корень' : 'корень степени ' + say(n.n);
         w = simple(n.body) ? name + ' из ' + say(flat(n.body))
@@ -155,9 +163,9 @@ function say(list) {
       }
       case 'big': {
         w = n.v;
-        if (n.sub) w += ' от ' + say(flat(n.sub));
+        if (n.sub) w += (/контуру/.test(n.v) ? ' ' : ' от ') + say(flat(n.sub));
         if (n.sup) w += ' до ' + say(flat(n.sup)) + ',';
-        w += n.sub ? '' : ' от'; glue = true;
+        w += n.sub || n.v === 'сумма' ? '' : ' от'; glue = true;
         break;
       }
     }
